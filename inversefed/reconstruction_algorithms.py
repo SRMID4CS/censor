@@ -39,6 +39,7 @@ logger = logging.getLogger(__name__)
 from src.attack.costs import reconstruction_costs  # noqa: E402,F401
 from src.attack.priors import patch_prior_loss  # noqa: E402,F401
 from src.attack.confidence import ConfidenceFusionMixin  # noqa: E402
+from src.attack.cross_modal import CrossModalMixin  # noqa: E402
 
 imsize_dict = {
     'ImageNet': 224, 'I128':128, 'I64': 64, 'I32':32,
@@ -193,7 +194,7 @@ class BNStatisticsHook():
         self.hook.remove()
 
 
-class GradientReconstructor(ConfidenceFusionMixin):
+class GradientReconstructor(ConfidenceFusionMixin, CrossModalMixin):
     """Instantiate a reconstruction algorithm."""
 
     def __init__(self, model, device, mean_std=(0.0, 1.0), config=DEFAULT_CONFIG, num_images=1, G=None, bn_prior=((0.0, 1.0)) ):
@@ -1740,101 +1741,6 @@ class GradientReconstructor(ConfidenceFusionMixin):
         labels = torch.sort(last_weight_min.detach().reshape((-1,)).requires_grad_(False))[0]     # Use sort to adjust the order of labels as the same to grouth truth 
         return labels
 
-    def extract_text_between_tags(self, text):
-        """
-        Extract text between [CLS] and [SEP] tags.
-        If multiple [SEP] tags exist, take the longest sequence.
-        Drop everything after the final [SEP] tag.
-        
-        Example: "[CLS] a sea in the image . [SEP]ators rockies" -> "a sea in the image"
-        """
-        if not isinstance(text, str):
-            return text
-        
-        # Check if both [CLS] and [SEP] tags exist
-        if '[CLS]' not in text or '[SEP]' not in text:
-            return text
-        
-        # Find all [SEP] positions
-        sep_positions = []
-        start_idx = 0
-        while True:
-            idx = text.find('[SEP]', start_idx)
-            if idx == -1:
-                break
-            sep_positions.append(idx)
-            start_idx = idx + 1
-        
-        if not sep_positions:
-            return text
-        
-        # Find [CLS] position
-        cls_idx = text.find('[CLS]')
-        if cls_idx == -1:
-            return text
-        
-        # Extract text segments between [CLS] and each [SEP]
-        segments = []
-        for sep_idx in sep_positions:
-            segment_start = cls_idx + len('[CLS]')
-            segment = text[segment_start:sep_idx].strip()
-            segments.append(segment)
-        
-        # Return the longest segment
-        longest_segment = max(segments, key=len) if segments else text
-        return longest_segment
-
-    def clip_similarity(self, image, text, device='cuda'):
-        # Convert tensor to proper format for CLIP processor  
-        if isinstance(image, torch.Tensor):
-            # Convert from tensor to numpy array and ensure proper format
-            image_np = image.detach().cpu().numpy()
-            # Handle batch dimension and channel order (C,H,W) -> (H,W,C)
-            if len(image_np.shape) == 4:  # Batch of images
-                image_np = image_np.transpose(0, 2, 3, 1)  # (B,C,H,W) -> (B,H,W,C)
-                image_np = image_np.squeeze(0)  # Remove batch dimension  
-            elif len(image_np.shape) == 3:  # Single image
-                image_np = image_np.transpose(1, 2, 0)  # (C,H,W) -> (H,W,C)
-            
-            # Ensure values are in [0, 255] range for PIL
-            image_np = (image_np * 255).astype(np.uint8)
-            image = image_np
-
-        # Extract text between [CLS] and [SEP] tags
-        text = self.extract_text_between_tags(text)
-
-        inputs = self.CLIP_processor(text=text, images=image, return_tensors="pt", truncation=True, padding=True).to(device)
-        outputs = self.CLIP_model(**inputs)
-
-        cosine_similarity = torch.nn.functional.cosine_similarity(outputs.image_embeds, outputs.text_embeds, dim=-1).squeeze()
-        
-        return cosine_similarity
-
-    def compute_clip_embeddings(self, image, text):
-        """
-        Get CLIP embeddings for image and text as per Eq. (4).
-        z_i, z_t = CLIP(x_i), CLIP(x_t)
-        """
-        # Convert image to proper format
-        if isinstance(image, torch.Tensor):
-            image_np = image.detach().cpu().numpy()
-            if len(image_np.shape) == 4:
-                image_np = image_np.transpose(0, 2, 3, 1).squeeze(0)
-            elif len(image_np.shape) == 3:
-                image_np = image_np.transpose(1, 2, 0)
-            image_np = (image_np * 255).astype(np.uint8)
-            image = image_np
-        
-        # Extract text between [CLS] and [SEP] tags
-        text = self.extract_text_between_tags(text)
-        
-        # Get embeddings
-        inputs = self.CLIP_processor(text=text, images=image, return_tensors="pt", 
-                                     truncation=True, padding=True).to(self.device)
-        with torch.no_grad():
-            outputs = self.CLIP_model(**inputs)
-        
-        return outputs.image_embeds, outputs.text_embeds
 
 
 class MultimodalJointGradientReconstructor(GradientReconstructor):
