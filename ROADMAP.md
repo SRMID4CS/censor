@@ -104,16 +104,25 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   `run_attack.py` (`golden_step4_hydra/`).** Tests: 44 passed (T3 resolvers, T4 gates added). G8 (full-ResNet)
   logs the expected B08 warning: the patch prior still uses the name-rule value 8 on a victim without patches.
 
+- **Phase-1 step 5 done (2026-11-26) — additive run records.** `src/pipeline/run_records.py`; `run()` now
+  wraps the body (`_run()`) and writes, into the run root next to the unchanged legacy files:
+  `legacy_config.yml` (byte copy of the `--config` actually consumed — for `run_attack.py` this is the
+  flattened temp file, previously lost), `cli_args.json` (parsed argparse namespace), `config.yaml` +
+  `config.txt` (Hydra entry only: resolved composed config; reproducing command + overrides),
+  `target_selection.json` (attacked ids per epoch/experiment, rewritten after every selection) and
+  `runtime_report.json` (in `finally`: status ok/error/interrupted, exception + traceback, wall time,
+  `set_seed` and the **victim seed actually drawn** (`model_seed`, B32), git commit/dirty, torch/CUDA/cuDNN,
+  device, determinism flags, thread count, env). Record writes are pure, atomic (tmp + rename) and never mask
+  the run's own result. **Proof: `golden: 10/10 identical` via the legacy shims (`golden_step5_legacy/`) and `10/10` via `run_attack.py` (`golden_step5_hydra/`); every run root holds the new files (4 legacy, 6 Hydra), G10 records `status: error, UnboundLocalError` (B18) in `runtime_report.json`, GAN-free runs record `set_seed: null` with the drawn `model_seed`.** Tests: 51 passed (T6 run records added).
+
 ### In progress
-- Phase-1 step 5: additive run records.
+- Phase-1 step 6 (P1-D2): reconstructor module split.
 
 ### Next tasks (ordered)
-1. Step 5: additive run records (resolved config snapshot, `runtime_report.json` written in `finally`,
-   `target_selection.json` with the attacked ids in order) — new files only; verifier must stay IDENTICAL.
-2. Step 6 (P1-D2): split the paper-path parts of `reconstruction_algorithms.py` into `src/attack/*`, one
+1. Step 6 (P1-D2): split the paper-path parts of `reconstruction_algorithms.py` into `src/attack/*`, one
    module per change, verbatim moves → IDENTICAL each; move the BigGAN 128 / 1000 literals behind the
    generator config there (the step-4 gate already proves they agree).
-3. Step 7: migrate values out of the legacy floor into clean `model/`, `targets/`, `attack/` groups (T2 must
+2. Step 7: migrate values out of the legacy floor into clean `model/`, `targets/`, `attack/` groups (T2 must
    keep passing), then the paper presets (`experiment=cxgia_cifar_d6`, …) for EXPERIMENTS.md.
 
 ### Commands that work now
@@ -171,6 +180,7 @@ Detail and evidence for every row: `docs/PHASE0_SURVEY.md` §8. Status: `open` =
 | B30 | L | Flickr unimodal label map iterates `set(str)` → depends on `PYTHONHASHSEED` | `flickr30k.py` (`list(set(self.images))`) | Flickr img/txt client labels | open |
 | B31 | M | committed unimodal / text / older-MM YAMLs lack keys `run_mm_rec.py` reads → `KeyError` (`CLIP_loss`, `patch_prior`, `skip_model_training`, `init_ys`, …): `run-cifar100-img.sh`, `run-cifar100-gen-img.sh` (after the attack), `run-mm-txt.sh` crash today | golden G6/G7/G10 first capture | unimodal-client results cannot be regenerated from the repo | open |
 | B32 | H | GAN-free configs have empty `set_seed:` → `construct_model` draws the victim seed from the **unseeded** global numpy RNG: every IG / MMGIA run attacks a differently initialised victim (random text path), unlike GAN-based runs (seed 123); baselines are not reproducible and not paired with GIFD/CXGIA | `inversefed/nn/models.py:22-29`; `configs_gan_free_*`, `configs_joint_fedcola_*` (`set_seed:` empty); first golden noise-floor check: G3 victim weights differed between two runs | fairness of every GAN-free vs GAN-based comparison; reproducibility of IG / MMGIA rows (the CSV `seed` column records which victim each old run used) | owner |
+| B33 | M | GPU runs are not deterministic: the run loop sets `torch.backends.cudnn.benchmark = inversefed.consts.BENCHMARK` (`True`) at import, and `inversefed.utils.set_deterministic()` (benchmark off, cudnn deterministic) is defined but never called on the paper path; `runtime_report.json` records `cudnn_benchmark: true` | `inversefed/consts.py:5`, `src/pipeline/attack_run.py:44`, `inversefed/utils.py:70-73` (no caller); found in step 5 | repeatability of GPU runs (AWS L4); golden captures are CPU and unaffected | Phase 2 (owner: determinism vs speed on GPU) |
 
 ## Implementation reference — Phase 1 (to be designed in the Phase-1 report)
 
@@ -197,6 +207,8 @@ scope (each item behaviour-preserving, proved by `scripts/verify_refactor_equiva
 ```
 <output_dir>/<exp_name>_num_images_<n>_defense_<d>_<Mon.DD_HH.MM.SS>/
   main.log  experiment_config_<ts>.yml  table_configs.csv
+  legacy_config.yml  cli_args.json  target_selection.json  runtime_report.json   (Phase-1 step 5)
+  config.yaml  config.txt                                                       (run_attack.py only)
   epoch_0/
     <tid>_gt.png  <tid>_gt.txt
     layer<l>/ Best_first_<l>_layer/   (GIFD)   |   joint/ geiping/  (GAN-free)

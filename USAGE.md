@@ -111,6 +111,10 @@ is always randomly initialised. The attack never trains the victim (`skip_model_
 | `<row>/<tid>_gen.png`, `<tid>_gen.txt` | `epoch_0/<row>/` | reconstruction |
 | `<tid>_gt.png`, `<tid>_gt.txt` | `epoch_0/` | ground truth |
 | `main.log`, `experiment_config_<ts>.yml` | run root | log, copy of the YAML |
+| `legacy_config.yml`, `cli_args.json` | run root | byte copy of the `--config` consumed; parsed CLI flags |
+| `config.yaml`, `config.txt` | run root (`run_attack.py` only) | resolved Hydra config; command + overrides to reproduce it |
+| `target_selection.json` | run root | attacked dataset ids in order, per epoch / experiment |
+| `runtime_report.json` | run root | status (`ok`/`error`/`interrupted`) + traceback, wall time, `set_seed` and victim `model_seed`, git commit, torch/CUDA, device, determinism flags — written even when the run crashes |
 
 ## 6. Data format
 

@@ -199,3 +199,19 @@ T2 (config + argv identity) for all 10 golden runs; full captures `golden_step3_
 | Subset gate on all subset keys | Only the keys the run actually uses (`img_indices`/`txt_indices` for the joint reconstructor, `indices` otherwise) | An unused key with an empty selection is harmless and must not fail a valid run |
 
 Proof: `golden_step4_legacy/` and `golden_step4_hydra/` both `RESULT: IDENTICAL (10/10 runs)`.
+
+### 6.5 Step 5 (additive run records)
+
+| Doc said (§1.6) | Shipped | Why |
+|---|---|---|
+| `config.yaml` + `config.txt` (resolved Hydra) | `config.yaml` = `OmegaConf.to_yaml(cfg, resolve=True)`; `config.txt` = the reproducing `python scripts/run_attack.py …` line + one override per line. Hydra entry only | The legacy entries have no Hydra config; inventing one would be a claim the run did not make |
+| `legacy_config.yml` | Byte copy (`shutil.copyfile`) of the `--config` file | `experiment_config_<ts>.yml` already exists but is a re-dump (key order / formatting differ); a byte copy is exact |
+| — | `cli_args.json` (added) | Many run settings are CLI flags (`--model_name`, `--seq_len`, `--modalities`, …), not YAML keys; without it a run is not reconstructible |
+| `target_selection.json` (ids in order) | `{epoch, exp_index, target_ids}` per selection, rewritten after each one | Survives a run killed without unwinding (SIGKILL / OOM), where `finally` does not run |
+| `runtime_report.json` in `finally` | `run()` = `try: _run() / finally: records.finish(err)`; the run's exception propagates unchanged (verifier `status` check) | Includes `model_seed`: for GAN-free configs (B32) this is the only record of which victim was attacked besides the CSV `seed` column |
+
+Where the records are written: the run root `<output_dir>/<exp_name>/` (captured before the epoch loop
+reassigns `save_dir`). The verifier compares only files that exist in `golden/` (PNG/TXT) plus CSVs, so the new
+JSON/YAML files are invisible to it by construction; none of them is a CSV.
+
+Proof: `golden: 10/10 identical` via the legacy shims (`golden_step5_legacy/`) and `10/10` via `run_attack.py` (`golden_step5_hydra/`); every run root holds the new files (4 legacy, 6 Hydra), G10 records `status: error, UnboundLocalError` (B18) in `runtime_report.json`, GAN-free runs record `set_seed: null` with the drawn `model_seed`.
