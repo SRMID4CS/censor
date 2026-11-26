@@ -1,0 +1,1586 @@
+\documentclass[10pt,journal,lettersize]{IEEEtran}
+\usepackage{amsmath,amsfonts}
+\usepackage{algorithmic}
+\usepackage{algorithm}
+\usepackage{array}
+\usepackage[caption=false,font=normalsize,labelfont=sf,textfont=sf]{subfig}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{stfloats}
+\usepackage{url}
+\usepackage{verbatim}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage[numbers]{natbib} % custom
+\usepackage{multirow} % custom
+\usepackage{svg} %custom
+\hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
+% updated with editorial comments 8/9/2021
+
+
+\begin{document}
+
+\title{Cross-Modal Prior-Guided Inversion for Data Reconstruction in Multimodal Federated Learning}
+%\title{Exposing Intrinsic and Extrinsic Cross-Modal Vulnerabilities in Multimodal Gradient Inversion under Transformer-Based Federated Learning}
+
+% \author{IEEE Publication Technology,~\IEEEmembership{Staff,~IEEE,}
+%         % <-this % stops a space
+% \thanks{This paper was produced by the IEEE Publication Technology Group. They are in Piscataway, NJ.}% <-this % stops a space
+% \thanks{Manuscript received April 19, 2021; revised August 16, 2021.}}
+
+\author{Lakith Rambukkanage,
+        Amirali K. Gostar,
+        Redowan Mahmud,
+        and Zahir Tari%
+\thanks{Lakith Rambukkanage, and Zahir Tari are with the School of Computing Technologies, RMIT University, Melbourne, VIC 3000, Australia (e-mail: lakith.rambukkanage@student.rmit.edu.au; zahir.tari@rmit.edu.au).}%
+\thanks{Amirali K. Gostar is with the School of Engineering, RMIT University, Melbourne, VIC 3000, Australia (e-mail: amirali.khodadadian@rmit.edu.au).}%
+\thanks{Redowan Mahmud is with Curtin University, Bentley, WA 6102, Australia (e-mail: mdredowan.mahmud@curtin.edu.au).}%
+}
+
+% The paper headers
+\markboth{Journal of \LaTeX\ Class Files,~Vol.~14, No.~8, August~2021}%
+{Shell \MakeLowercase{\textit{et al.}}: A Sample Article Using IEEEtran.cls for IEEE Journals}
+
+\IEEEpubid{0000--0000/00\$00.00~\copyright~2021 IEEE}
+% Remember, if you use this you must call \IEEEpubidadjcol in the second
+% column for its text to clear the IEEEpubid mark.
+
+\maketitle
+
+\begin{abstract}
+Federated Learning (FL) has long been proposed as a widely adopted paradigm for privacy-preserving distributed Machine Learning (ML). With the recent emergence of multimodal models in ML, their adoption in FL has gained significant traction. Despite the security promises, unimodal models in an FL setting have been found to be susceptible to Data Reconstruction Attacks (DRA) via Gradient Inversion. Conversely, multimodal gradient inversion vulnerabilities have been relatively under-explored. In this paper, we investigate two attack dimensions of multimodal gradient inversion, formalised as: 1) intrinsic vulnerabilities, which arise from structural leakage within modality-specific gradients, and 2) extrinsic vulnerabilities, which exploit cross-modal mutual information through shared latent priors, as well as the conventional exploitation of unimodal latent priors. We extend the existing unimodal attacks to develop a unified framework for multimodal gradient inversion. We use a recent multimodal FL model, FedCola, for the experiments to simulate more complex and practical settings. The attack subjects used in this study include patch embeddings with Vision Transformers for image processing and BERT embeddings for text modality, which are non-trivial to attack in gradient inversion. In this work, we introduce the use of cross-modal priors alongside unimodal priors to reduce the search space in gradient inversion attacks. We evaluate the attack performance with well-known datasets (MS-COCO, Flickr30k, and CIFAR-100) using PSNR, SSIM, and LPIPS. Experimental results demonstrate that our proposed method CXGIA improves the reconstruction quality over GAN-free multimodal baselines and achieves lower perceptual error than comparable GAN-based adaptations in most settings, with gains varying across datasets and metrics. 
+% Specifically, our approach achieves up to 58.5\% improvement in PSNR compared to the recent multimodal SOTA MMGIA, and up to 30.6\% improvement in SSIM compared to the generalised GIFD approach, while reducing LPIPS across diverse datasets.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Gradient Inversion, Data Reconstruction Attacks, Federated Learning, Multimodal Learning, Security \& Privacy, Cross-Modal Priors
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{Introduction}
+
+Federated Learning (FL) \cite{FL-McMahan2016CommunicationEfficientLO} is a distributed Machine Learning (ML) paradigm in which participants collaboratively train a global model without sharing raw local data. In the setting considered in this work, a central server aggregates client gradient updates to form the global model. However, the server may be honest-but-curious or malicious, and can attempt to infer private client data from the transmitted updates. Recent work has shown that client training data can be reconstructed from shared gradients through gradient inversion attacks, beginning with Deep Leakage from Gradients (DLG), followed by stronger variants \cite{DLG-Zhu-NEURIPS2019-60a6c400,Zhao2020iDLGID,IG-Geiping-2020}. Subsequent studies have demonstrated increasingly high-fidelity image reconstruction, even under challenging settings such as batched updates and multiple local training steps \cite{GI-Yin-2021,GGL-ZH-2022}. 
+
+Beyond these advances, unimodal gradient inversion research has incorporated generative priors and extended attacks to Vision Transformer (ViT) architectures, further improving image reconstruction quality \cite{GGL-ZH-2022,GIAS-Jeon-2021,GIFD-Hao-2023,ViT-2020-Dosovitskiy,DropoutApprox-Daniel-2023,APRIL-Jiahao-2022,GradViT-Ali-2022}. Although most prior work focuses on images, text reconstruction has also received growing attention despite the added difficulty introduced by the discrete nature of language \cite{LAMP-Mislav-2022,FILM-SamyakGupta-2022,GRAB-Feng-2024,DAGER-IVO-NEURIPS2024,panning-for-gold-chu-2023,Dist-Trans-Text-Zepeng-IEEE-Trans-Info-Forensics-2024,FET-Text-gao-etal-2025,TAG-Text-deng-etal-2021}. In contrast, privacy leakage in multimodal FL remains relatively under-explored, with only limited prior work explicitly studying cross-modal gradient inversion \cite{MMGIA-ijcai2025-Lele}. Compared with unimodal gradient inversion, multimodal FL gradient inversion must reconstruct multiple modalities, each with distinct structures, optimisation landscapes, and leakage characteristics. At the same time, inter-modal correlations may introduce additional leakage pathways, allowing an attacker to exploit cross-modal dependencies to improve reconstruction. Moreover, multimodal models typically combine heterogeneous encoders and fusion modules, yielding gradients that reflect both modality-specific processing and cross-modal interactions.
+
+
+% \begin{figure}[h]
+%     \centering
+%     \includegraphics[width=0.9\linewidth]{attack_overview.png}
+%     \caption{The attack overview showing the interactions between the clients, server and the attacker that leads to privacy leakage in a multimodal FL setting.}
+%     \label{fig:attack_overview}
+% \end{figure}
+% ==========
+% IMAGE
+% Reconstruction compairson images
+% MM vs UM
+% w , w/o Rcross
+% Images, Sentences both
+% ==========
+
+%Although they focus on the image modality, text data reconstruction has also been studied despite the challenges arising from its discrete nature \cite{LAMP-Mislav-2022,FILM-SamyakGupta-2022, GRAB-Feng-2024, DAGER-IVO-NEURIPS2024, panning-for-gold-chu-2023, Dist-Trans-Text-Zepeng-IEEE-Trans-Info-Forensics-2024, FET-Text-gao-etal-2025, TAG-Text-deng-etal-2021}. While the foundation for most of the work is laid out by the authors \citet{DLG-Zhu-NEURIPS2019-60a6c400}, these subsequent studies have emphasized the need for specific research regarding different architectures and modalities. 
+
+
+% Discuss defenses if needed. if we exp with def later
+% In order to address this fundamental vulnerability, several defense mechanisms have been proposed as well.
+% ==========
+% \cite{defenses}
+% ==========
+\IEEEpubidadjcol
+
+Since DLG \cite{DLG-Zhu-NEURIPS2019-60a6c400}, gradient inversion research has progressively adapted to new architectures, data types, and attack settings, suggesting that multimodal FL requires dedicated analysis rather than direct reuse of unimodal methods. An early study in this direction was MGIA \cite{MGIA-Letter-Xuan-Signal-2024}, which considers multimodal FL leakage via an attack that relies heavily on shared label information across modalities and is evaluated in a relatively simple setting using synthetically paired unimodal data. A subsequent study by \citet{GI-DQA-hemo2025gradient} investigates gradient inversion in Document Question Answering using modern multimodal architectures, further indicating that practical multimodal systems remain vulnerable to privacy leakage. The work of \citet{MMGIA-ijcai2025-Lele} provides one of the first formal optimisation-based frameworks for multimodal FL gradient inversion, formulating the attack as a two-stage optimisation process. These studies motivate a more precise analysis of why multimodal FL may expose additional leakage beyond unimodal settings and how attack design can explicitly exploit modality-specific and cross-modal information. Existing multimodal attacks either rely on label-level coupling, are task-specific, or use cross-modal priors without systematically analysing which gradients leak modality-specific information most effectively.
+
+\begin{figure*}[ht]
+\centering
+\setlength{\tabcolsep}{2pt}
+
+\begin{tabular}{c c c c c c}
+
+% ================= CIFAR =================
+\shortstack[c]{\rotatebox[origin=c]{90}{\textbf{CIFAR-100}}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/cifar/0_16_gt.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/cifar/1_IG_16_gen.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/cifar/2_MMGIA_16_gen.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/cifar/3_gifd_16_gen.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/cifar/4_ours_16_gen.png}} \\
+
+% ================= COCO =================
+\shortstack[c]{\rotatebox[origin=c]{90}{\textbf{COCO}}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/coco/0_80_gt.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/coco/1_IG_80_gen.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/coco/2_MMGIA_80_gen.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/coco/3_gifd_80_gen.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/coco/4_ours_80_gen.png}} \\
+
+% ================= FLICKR =================
+\shortstack[c]{\rotatebox[origin=c]{90}{\textbf{Flickr30k}}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/flickr/0_100_gt.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/flickr/1_IG_100_gen.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/flickr/2_MMGIA_100_gen.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/flickr/3_gifd_100_gen.png}} &
+\raisebox{-0.5\height}{\includegraphics[width=0.17\linewidth]{sample_imgs/flickr/4_ours_100_gen.png}} \\
+
+% ================= LABEL ROW =================
+& \small Ground Truth 
+& \small IG \cite{IG-Geiping-2020}
+& \small MMGIA \cite{MMGIA-ijcai2025-Lele}
+& \small GIFD \cite{GIFD-Hao-2023}
+& \small CXGIA (ours)
+
+\end{tabular}
+
+\caption{Reconstruction examples across datasets. Columns show Ground Truth, IG \cite{IG-Geiping-2020}, MMGIA \cite{MMGIA-ijcai2025-Lele}, GIFD \cite{GIFD-Hao-2023}, and our proposed CXGIA. Rows correspond to CIFAR-100, COCO, and Flickr30k datasets.}
+\label{fig:recon_examples}
+\end{figure*}
+
+To the best of our knowledge, the joint use of generative priors and cross-modal priors has not yet been explored in the gradient inversion context. In this work, we study the mechanisms of cross-modal gradient leakage and develop improvements that strengthen gradient-inversion-based data reconstruction attacks in multimodal FL. An overview of the proposed attack framework is shown in Fig. \ref{fig:unified_mm_fl_gi_framework}, and Fig.\ref{fig:recon_examples} illustrates representative reconstructions; quantitative performance is analysed across multiple metrics in Section \ref{sec:exp}. We formalise the vulnerabilities in multimodal gradient inversion into two aspects: 
+\begin{itemize}
+    \item Intrinsic leakage: arising from information directly encoded in the gradients; and
+    \item Extrinsic leakage: arising from priors that exploit latent cross-modal relationships.
+\end{itemize}
+    
+To improve reconstruction quality, we introduce two mechanisms: Confidence Weighted Scheduling and Fusion (CWSF) and Dynamic Computational Budget Allocation (DCBA). Experiments show that jointly exploiting unimodal and cross-modal latent priors, together with modality-specific gradient isolation, consistently improves the reconstruction quality of the state-of-the-art baselines. The \textbf{main contributions} of this paper are summarised as follows.
+
+%\begin{itemize}
+    %\item We formalise multimodal gradient leakage into two components: intrinsic leakage from information directly encoded in the gradients and extrinsic leakage from latent cross-modal priors.
+
+    %\item We develop a unified latent-space search strategy that jointly exploits unimodal and cross-modal priors for multimodal gradient inversion.
+
+    %\item We introduce Confidence Weighted Scheduling and Fusion (CWSF) to adaptively incorporate cross-modal priors when their supervisory signal becomes reliable.
+
+    %\item We propose Dynamic Computational Budget Allocation (DCBA), which prioritises semantically informative layers in the generative model during optimisation.
+
+    %\item We validate the proposed framework in a practical multimodal FL setting based on FedCola and demonstrate consistent improvements over existing baselines on CIFAR-100, COCO, and Flickr30k.
+%\end{itemize}
+
+\begin{itemize}
+    \item A formalisation of multimodal gradient leakage into two components: intrinsic leakage from information directly encoded in the gradients and extrinsic leakage from latent cross-modal priors.
+
+    \item A unified latent-space search strategy that jointly exploits unimodal and cross-modal priors for multimodal gradient inversion.
+
+    \item A Confidence Weighted Scheduling and Fusion (CWSF) mechanism that adaptively incorporates cross-modal priors when their supervisory signal becomes reliable.
+
+    \item A Dynamic Computational Budget Allocation (DCBA) mechanism that prioritises semantically informative layers in the generative model during optimisation.
+
+    \item The validation of the proposed framework in a practical multimodal FL setting based on FedCola demonstrates consistent improvements over existing baselines on CIFAR-100, COCO, and Flickr30k.
+\end{itemize}
+
+% with Intermediate Layer optimisation ILO
+% CITE: GIFD & ILO paper
+
+% \textcolor{blue}{
+% \textbf{synopsis: }
+% The problem domain is multimodal gradient inversion. The problem definition is how to conduct gradient inversion in multimodal FL to simultaneously reconstruct multimodal samples by leveraging cross-modal information and multimodal architectural vulnerabilities. 
+% There are only three existing work. MGIA \cite{MGIA-Letter-Xuan-Signal-2024} heavily relies on shared label information and uses a limited set of synthetic multimodal data for experiments. GI-DQA \cite{GI-DQA-hemo2025gradient} is specific for the DQA models. MMGIA \cite{MMGIA-ijcai2025-Lele} is the first general framework but it only uses cross-modal priors and does not use unimodal priors. Also it does not deeply study the choice of the gradient subset for the best performance.  We propose the use of cross-modal priors together with unimodal latent priors to better guide the latent space search. Also we propose the modality specific gradient isolation (MSGI) via an architectural pre-study to enhance the reconstruction performance. It is novel because MSGI has not been studied before and it is the first time both cross-modal and unimodal latent priors are used together in the gradient inversion context. It enables a better reconstruction by guiding the latent space search through cross-modal signals making the reconstruction converge on more realistic approximations. Image reconstruction performance metrics are PSNR and SSIM. Text reconstruction metrics are ROUGE and BLEU scores.
+% }
+% ===
+% Main Contributions
+% ===
+
+% \begin{itemize}
+%      \item A formalisation of the intrinsic and extrinsic cross-modal leakage potentials in multimodal FL gradient inversion: 1) The vulnerability arising solely from the information embedded in the gradient, 2) The vulnerability arising from information shared between the modalities and embedded in latent spaces.
+%     % \item A formalisation of the intrinsic and extrinsic cross-modal leakage potentials in multimodal FL gradient inversion: 1) The vulnerability arising solely from the information embedded in the gradient is isolated as intrinsic leakage and exploited to guide the reconstruction. 2) The vulnerability arising from information shared between the modalities and embedded in latent spaces is identified as extrinsic leakage and utilised to support the reconstruction attack.
+%     % How well the grad of one modality contrib. to reconstruct (or corrupt) the other modality Vs natural MI and use of latent priors 
+%     % \item Empirically prove that intrinsic cross-modal vulnerabilities arise from structural leakage and not due to natural alignment or mutual information between modality pairs.
+%     % The unrelated pair study
+%     % GIFD corruption
+%     % Both pair optimisation
+%     % (Mathematically?? [PENDING] ) 
+%     % \item We analyze the performance difference between attacking unimodal and multimodal FL setups.
+%     % Text recon is faster than classification
+%     % Text seq len studies
+%     % image recon differences
+%     % \item Formalize the architectural pre-study driven gradient subset choice for gradient matching to enhance the multimodal FL attacks
+%     \item An effective extended latent space search for enhanced multimodal FL DRA, using both unimodal and cross-modal priors in conjunction for superior performance. 
+%     % \item An effective extended latent space search for enhanced multimodal FL DRA, using both unimodal and cross-modal priors in conjunction: Although unimodal latent priors have been utilized in unimodal gradient inversion and multimodal priors in multimodal gradient inversion, their conjunctive use is first proposed in this study and gives superior performance. 
+%     % CLIP(MMGIA)+GAN(GIFD)[Clip glass]+qualtity param + lazy/dynamic regularizer
+%     % \item identify text architecture specific MM vulnerabilities?
+%     % \item we propose the arch prestudy for attackers
+%     % \item We propose the defense of concealing correlation between the modalities for defenders
+%     \item A Confidence Weighted Scheduling and Fusion (CWSF) for cross-modal prior usage to compensate for the cross-modal signal delay.
+%     % \item A Confidence Weighted Scheduling and Fusion (CWSF) for cross-modal prior usage to compensate for the cross-modal signal delay: The current SOTA only uses fused cross-modal representation without proper scheduling to tune the impact of such regularization. We propose an intrinsic leakage driven scheduling and fusion to tackle this issue.
+%     \item Semantically prioritised Dynamic Computational Budget Allocation (DCBA) to effectively utilise the GAN layers for gradient inversion.
+%     % \item Semantically prioritised Dynamic Computational Budget Allocation (DCBA): Even though GANs have been used in the unimodal gradient inversion context, their layer-wise capabilities haven't undergone fine-tuned usage, which we study and exploit in this research to generate  superior reconstructions while keeping compute constraints intact.
+%     \item The unified and extended gradient inversion framework for multimodal FL with the aforementioned techniques to build a state-of-the-art attack under complex and practical multimodal FL settings: Many attacks up to now consider relatively simpler LeNets and ResNets for gradient inversion. We have opted to use a complex and practical FL setting that facilitates multimodal FL, FedCola\cite{Guangyu-2024-FedCola} with ViTs\cite{ViT-2020-Dosovitskiy}, BERT\cite{devlin2019bert} embeddings, and Transformers to conduct our attack and achieve superior results using the formalised framework, outperforming the current state-of-the-art by up to 30.6\% in structural similarity (SSIM) on high-resolution datasets like Flickr.
+% \end{itemize}
+
+
+% Extensive experimental evaluations across CIFAR-100, COCO, and Flickr30k datasets validate the superiority of our framework. Our approach consistently achieves state-of-the-art performance, notably delivering a 1.55 dB increase in PSNR and a 25.1\% improvement in SSIM over the generalized GIFD baseline on CIFAR-100. Furthermore, the integration of CWSF and DCBA results in significantly higher perceptual fidelity, reducing LPIPS error by up to 8.1\%. These results demonstrate that the conjunctive use of latent priors and modality-specific isolation sets a new benchmark for reconstruction accuracy in complex multimodal FL environments
+
+
+
+
+The remainder of the paper is organised as follows. Section \ref{sec:background} reviews the multimodal gradient inversion context important for our work, and Section \ref{sec:problem} defines the problem and the attack surface. Section \ref{sec:method} introduces the proposed Confidence-based Cross-modal Gradient Inversion Attack (CXGIA), while Section \ref{sec:exp} presents the main experimental results. Section \ref{sec:ablations} reports ablation studies, Sections \ref{sec:discussion} and \ref{sec:conclusion} provide discussion and conclusions, and Section \ref{sec:related_work} summarises related work for further reference.
+
+
+\section{Background}
+\label{sec:background}
+
+% \begin{figure*}[h]
+%     \centering
+%     \includegraphics[width=\textwidth]{unified-model-v4.png}
+%     \caption{Unified multimodal FL gradient inversion framework}
+%     \label{fig:unified_mm_fl_gi_framework}
+% \end{figure*}
+
+\begin{figure*}[h]
+    \centering
+    \includesvg[width=\textwidth]{unified-model-v5.svg}
+    \caption{Unified multimodal FL gradient inversion framework}
+    \label{fig:unified_mm_fl_gi_framework}
+\end{figure*}
+
+In the gradient-sharing FL setting considered in this work, each client trains a local model using private data and transmits gradient updates to a central server rather than sharing raw samples \cite{FL-McMahan2016CommunicationEfficientLO}. The server aggregates these updates to construct or refine a global model, which is then redistributed to participating clients for subsequent training rounds. As illustrated in Fig. \ref{fig:unified_mm_fl_gi_framework}, these transmitted gradients form the main attack surface for gradient inversion. In a multimodal FL setting, the attack surface is further complicated by modality-specific encoders and cross-modal interactions, which can embed both modality-specific and shared semantic information in the gradients. To study this setting, we use FedCola \cite{Guangyu-2024-FedCola}, a recent multimodal FL architecture shown in Fig. \ref{fig:fedcola_arch}, as the target model. FedCola provides a suitable testbed for our analysis because it incorporates heterogeneous image and text processing pathways together with cross-modal fusion, enabling us to evaluate gradient inversion under a more complex and realistic multimodal FL architecture.
+% refer figure
+% refer model
+% 
+
+% \begin{figure}
+%     \centering
+%     \includegraphics[width=0.9\linewidth]{fedcola-gradient.png}
+%     \caption{FedCola \cite{Guangyu-2024-FedCola} architecture and isolation of gradients}
+%     \label{fig:fedcola_arch}
+% \end{figure}
+
+\begin{figure}
+    \centering
+    \includesvg[width=0.9\linewidth]{fedcola-gradient.svg}
+    \caption{FedCola \cite{Guangyu-2024-FedCola} architecture and isolation of gradients}
+    \label{fig:fedcola_arch}
+\end{figure}
+
+\subsection{Gradient Inversion Attacks}
+
+In gradient inversion attacks, closed form attacks involve direct computations, while optimisation-based attacks involve a search space. Optimisation-based approaches are difficult to detect as they operate in a passive honest-but-curious setting. Since our objective is to use latent spaces to limit the search space, we explore the optimisation-based approaches.
+From the SOTA optimisation-based attacks, we use one GAN-free and one GAN-based attack to construct baselines and the groundwork for our model. We chose the GAN-free attack IG \cite{IG-Geiping-2020}, where the unimodal gradient problem is explained by Eq. (\ref{eq:grad_match_uni_base}), where $x,y$ denote the data and labels, $\nabla W$ denotes the gradients and $D$ denotes the distance function ($cosine$ distance in this case). 
+% In addition, we use TV \cite{TV_Leonid_1992} as a prior, following IG \cite{IG-Geiping-2020} and patch consistency prior, following GradViT \cite{GradViT-Ali-2022}.
+ 
+
+\begin{equation}
+    \label{eq:grad_match_uni_base}
+    \widehat{x}^{*}, \widehat{y}^{*} = arg \, \underset{\widehat{x},\widehat{y}}{min} \parallel D(\nabla W(x,y) , \nabla W'(\widehat{x},\widehat{y})) \parallel
+\end{equation}
+
+As the GAN-based approach, we use the GIFD \cite{GIFD-Hao-2023} attack, for which the unimodal optimisation is defined by Eq. (\ref{eq:grad_match_uni_gifd}), where $G_i$ denotes the image-based GAN; for which BigGAN \cite{biggan2018arXiv180911096B} is used, and $\widehat{z}_{img}$ denotes the latent code optimised to generate the image via the GAN as in Eq. (\ref{eq:img_gen}). 
+
+
+\begin{equation}
+    \label{eq:grad_match_uni_gifd}
+    \widehat{z}^{*}_{img}, \widehat{y}^{*} = arg \, \underset{\widehat{z}_{img},\widehat{y}}{min} \parallel D(\nabla W(x,y) , \nabla W'(G_{i}(\widehat{z}_{img}),\widehat{y})) \parallel
+\end{equation}
+
+\begin{equation}
+    \label{eq:img_gen}
+    \widehat{x}^*_i = G_{i}(\widehat{z}^*_{img})
+\end{equation}
+
+The derivations based on the unimodal approaches that we developed for the multimodal FL context are explained in Section \ref{sub:foundation}.
+
+\subsection{Multimodal gradient inversion}
+
+Only a limited number of studies have explicitly investigated gradient inversion in multimodal FL settings. MGIA \cite{MGIA-Letter-Xuan-Signal-2024} is among the earliest works in this direction; however, it relies on a modality-superiority assumption and is evaluated in a relatively constrained setting using synthetically paired unimodal data. GI-DQA \cite{GI-DQA-hemo2025gradient} studies gradient inversion in the context of Document Question Answering (DQA), but its formulation is closely tied to that specific task and architecture. In contrast, MMGIA \cite{MMGIA-ijcai2025-Lele} provides a more general optimisation-based framework for multimodal gradient inversion. Therefore, we adopt MMGIA as the primary multimodal GAN-free baseline and adapt its implementation to our FedCola-based setting to ensure a fair comparison.
+
+% refer all eqs from mmgia
+In MMGIA, the authors \citet{MMGIA-ijcai2025-Lele} use quality-weighted cross-modal regularisation to limit the search space. The idea is to create a fused embedding $z_{fused}$ weighted by $w_m$, where the dynamically computed quality $Q(x_m)$ represents how well the gradient matching for each modality has progressed, as explained by Eq. (\ref{eq:q-param}) and Eq. (\ref{eq:q-weights}).
+
+\begin{equation}
+    \label{eq:q-param}
+    Q(x_m) = 1 - \frac{\parallel \nabla W' -\nabla W\parallel}{\parallel \nabla W \parallel}
+\end{equation}
+
+\begin{equation}
+    \label{eq:q-weights}
+    w_m = \frac{Q(x_m)}{\underset{m'}{\Sigma}{Q(x_{m'})}}
+\end{equation}
+
+The fused embedding is the weighted sum of the CLIP embeddings $z_i$, $z_t$ of the image and text as formalised by Eq. (\ref{eq:fused-embedding}) \cite{MMGIA-ijcai2025-Lele}. The final fused cross-modal regularisation $R_{cross}^z$ is described by Eq. (\ref{eq:clip-loss-fused}) where $cosine$ distance is used in our work to calculate the distance.
+% following \cite{clip-glass-2021-Galatolo} as opposed to $L2$ in MMGIA \cite{MMGIA-ijcai2025-Lele}.
+% abblation?
+
+
+\begin{equation}
+    \label{eq:clip-embed}
+    z_i, z_t = CLIP(x_i),CLIP(x_t)
+\end{equation}
+
+\begin{equation}
+    \label{eq:fused-embedding}
+    z_{fused} = \underset{m}{\Sigma} w_m z_m
+\end{equation}
+
+
+\begin{equation}
+    \label{eq:clip-loss-fused}
+    R_{cross}^{zq} =  \parallel z_m - z_{fused}\parallel ^{cosine}
+\end{equation}
+
+
+% Furthermore, authors \citet{MMGIA-ijcai2025-Lele} introduce a parameter $\theta$ to be used as a threshold for convergence when $sim(z_i,z_t)$ exceeds a predefined $\theta$, as denoted by Eq. (\ref{eq:convergence}). In our work, we use a fixed number of iterations for fairness in comparison since the effectiveness of the attack should be evaluated with similar resource usage. This is due to the fact that exhaustive resources may yield better results after longer runs, and, at the same time, privacy leakage is far more hazardous than attackers resource consumption if at least one image is leaked. 
+% % TODO : CHECK 
+% % We use the same method in our work since it is indicative of the quality of the reconstruction in the shared latent space and for consistency.
+
+% \begin{equation}
+%     \label{eq:convergence}
+%     sim(z_i,z_t) = \parallel z_i - z_t \parallel ^{cosine}
+% \end{equation}
+
+
+% refer msgi partilly used without basis in mmgia
+
+% add clip-glass driven motivation as opposed to mmgia
+% refer as baseline but add the two key novelties
+
+
+Motivated by the use of cross-modal latent priors in CLIP-glass \cite{clip-glass-2021-Galatolo} for image-to-text and text-to-image generation, we extend an analogous latent space search along with GIFD \cite{GIFD-Hao-2023}, which utilises ILO \cite{Daras2021IntermediateLO}, 
+% and GPT-2 \cite{Radford2019LanguageMA-GPT2}
+while formalising the improvements into two key leakage forms: 1) intrinsic and 2) extrinsic. The use of CLIP \cite{Radford2021LearningTV-CLIP} as a shared latent space is further validated by MMGIA \cite{MMGIA-ijcai2025-Lele} and thus serves as the ideal baseline for our work. 
+
+
+% \subsubsection{Sensitivity to initialization}
+% The initialization will affect 
+% Text: by converging at a local optimum with meaningless texts that give the same gradient through the model. Also, length of the sequence is important. Token reordering is always required.
+% Image: Displaces critical features in the image when the model is feature location oblivious. 
+% \begin{itemize}
+%     \item LAMP
+%     \item GRAB
+%     \item Yin et al see through GI : multi init, group regularization
+%     \item A Framework for Evaluating Gradient Leakage Attacks in Federated Learning: random, RGB, Black, 
+% \end{itemize}
+
+% \textbf{Latent Priors}
+
+% % BigGan
+
+% % CLIP
+% % CLIP-GLASS
+
+% \textbf{Defenses}
+% \begin{itemize}
+%     \item CENSOR
+%     \item Differential Privacy (DP)
+%     \item SecAgg
+%     \item MASA SSM
+
+% \end{itemize}
+
+% ====
+% ADD soteria gradient isolation analysis in defense perpective
+% ====
+
+
+\section{Problem Formulation}
+\label{sec:problem}
+
+
+\subsection{Threat Model}
+% honust but curious vs malicious 
+% general objective of gradient inversion
+In this work, we assume an honest-but-curious (HBC) server that has access to the global model and passively observes gradients. The attacker, who resides on the server or is the server itself, does not interfere with FL training, model parameters, or system architecture to gain an advantage in the attack process \cite{DLG-Zhu-NEURIPS2019-60a6c400}. However, the attacker, residing on the server or acting as the server itself, is aware of the architecture and other configurations such as the batch size (batch size =1 in this case). The attacker observes the gradients from a single client as opposed to an aggregated gradient from multiple clients. The strong assumption that the attacker has knowledge of the sample label is not applicable in this setting as we simultaneously reconstruct both image and text pairs. The objective of the attacker is to reconstruct an approximation of the original data used by the client in training by observing the shared gradients. The attacker does not possess strong priors such as Batch Normalisation (BN) statistics for gradient inversion \cite{GI-Yin-2021}. 
+
+\subsection{Attack Setting}
+To study multimodal FL gradient inversion, we use optimisation-based approaches as opposed to closed-form approaches. Closed-form approaches involve direct computation and typically require active interference to the FL process\cite{fowl2022robbing-the-fed}. In contrast, optimisation approaches are passive and are conducted in a search space where we can better leverage information embedded in unimodal and cross-modal latent spaces.
+ 
+
+\subsection{Attack Subject}
+Since this study focuses on multimodal FL, we have chosen FedCola \cite{Guangyu-2024-FedCola} as our model with 224 x 224 images to facilitate cross-modal interactions while bringing it closer to a practical FL setting. Since we are conducting experiments in this under-explored area of multimodal gradient inversion, it is important to consider a model that is specifically designed for that purpose. It also enables us to evaluate unimodal gradient inversion performance due to its design, which allows clients to operate with a single modality while preserving a comparable architecture.
+The FedCola model architecture, as depicted in Fig. \ref{fig:fedcola_arch} consists of modality-specific embedding layers, followed by modality-agnostic transformer blocks, and a task-specific output layer at the end. 
+
+Additionally, the architecture is useful for studying the attack performance under varying levels of target model complexity. For this purpose, we conduct our primary experiments on a FedCola architecture with the transformer block depth set to 6 and evaluate the performance under complex settings with 12 transformer blocks. These two model variants will be referred to as \textbf{FedCola-d6} and \textbf{FedCola-d12}, respectively. The FL training batch size is limited to a single image in favour of the novel attack, enabling a contrasting comparison, since the increasing batch size is an attack-side complexity addressed in other methodologies \cite{GI-Yin-2021}.
+
+
+\subsection{Problem Statement}
+
+
+Given a multimodal Federated Learning (FL) setting where a client transmits a joint gradient $\nabla W(x_i, x_t)$ to a central server, the objective of a malicious or honest-but-curious server (attacker) is to reconstruct the private image $x_i$ and text $x_t$. This vulnerability is formalised through two distinct leakage pathways:
+
+\begin{enumerate}
+    \item \textbf{Intrinsic Vulnerability (Structural Leakage)}: The degree to which modality-specific information is directly recoverable from the shared gradient $\nabla W$ due to the architectural leakage potential. This is formulated as the optimisation of dummy inputs $(\hat{x}_i, \hat{x}_t)$ to minimise the distance $D$ between the observed $\nabla W({x}_i, {x}_t)$ and synthetic gradients $\nabla W'(\hat{x}_i, \hat{x}_t)$.
+    
+    \item \textbf{Extrinsic Vulnerability (Latent Prior Leakage)}: Exploiting shared latent priors to constrain the search space. This leverages mutual information between modalities via $CLIP$ as well as information embedded in unimodal latent spaces through image GANs, to regularise the reconstruction through $R_{cross}^{zc}$ and $G_{i}({z}_{img})$.
+\end{enumerate}
+
+
+
+The central challenge is how to effectively exploit these vulnerabilities to achieve high-fidelity reconstruction under complex, practical FL architectures.
+
+
+
+\section{Multimodal Gradient Inversion Approach}
+\label{sec:method}
+
+
+% split column into modal wise priors and add ILO?
+
+\begin{table*}[ht]
+\caption{Comparison of the gradient inversion attacks used to benchmark multimodal and unimodal DRA performance}
+\label{table:attack-comparison}
+\centering
+    \begin{tabular}{|l|l|l|l|l|l|}
+    \hline
+                & Modality    & Uni-modal latent priors    & Cross-modal latent priors & Scheduling & Gradient isolation                                   \\
+    \hline
+    
+    IG\cite{IG-Geiping-2020}          & Uni-modal   & None                      & N/A     & N/A                    & N/A                                                  \\
+    \hline
+    
+    GIFD\cite{GIFD-Hao-2023}        & Uni-modal   & BigGAN          & N/A        & N/A                 & N/A                                                  \\
+    \hline
+    
+    MMGIA\cite{MMGIA-ijcai2025-Lele}       & Multimodal & None                      & Quality weighted CLIP         & N/A              & Total gradient of relevant modality           \\
+    \hline
+    
+    % XGIA (Ours) & Multimodal & BigGAN & Quality weighted CLIP           & N/A             & Architectural pre-study driven MSGI \\
+    % \hline
+    CXGIA (Ours) & Multimodal & BigGAN with DCBA & Confidence weighted CLIP  & Global confidence based                      & Architectural pre-study driven MSGI \\
+    \hline
+    \end{tabular}
+\end{table*}
+
+
+In this section, we discuss the development of our Confidence-based Cross-modal Gradient Inversion Attack (CXGIA). We design our framework by extending the unimodal methods to the multimodal context. We reconstruct the modalities in parallel while maintaining independent optimisation paths, utilising insights from Modality-Specific Gradient Isolation (MSGI) for richer information based on an architectural pre-study of FedCola \cite{Guangyu-2024-FedCola}. Additionally, we use unimodal generative priors \cite{GIFD-Hao-2023} in conjunction with cross-modal regularisation with CLIP \cite{Radford2021LearningTV-CLIP} as the shared latent prior. We discuss these key components; Extended Latent Space Search (ELSS), Modality Specific Gradient Isolation (MSGI), Confidence Weighted Scheduling and Fusion (CWSF), and semantically prioritised Dynamic Computational Budget Allocation (DCBA) in detail in the following sections. In summary, MSGI assists in selecting the best gradient subset for gradient matching, ELSS leverages multiple latent priors to limit the search space, CWSF helps to stabilise the regularisation with dynamic weights and scheduling, and DCBA is used to better utilise the GAN layers of BigGAN \cite{biggan2018arXiv180911096B}.
+
+\subsection{Foundation} 
+\label{sub:foundation}
+
+
+As our foundation, we extend the optimisation-based unimodal approaches IG \cite{IG-Geiping-2020} and GIFD \cite{GIFD-Hao-2023} formalised by Eq. (\ref{eq:mm_geiping}) and  Eq. (\ref{eq:mm_gifd}), as multimodal GAN-free and GAN-based approaches, respectively. For the text modality, we omit the use of specialised text gradient inversion techniques, such as hybrid optimisations \cite{LAMP-Mislav-2022,GRAB-Feng-2024,FET-Text-gao-etal-2025}, since our objective is to study multimodal specific vulnerabilities.
+Hybrid optimisations are used to tackle the discrete nature of text, including issues such as reordering, whereas our scope is focused on semantically accurate reconstructions.  
+This enables the findings discussed in Section \ref{sec:discussion} and in formalising a unified framework for multimodal FL DRA as well.
+
+\begin{equation}
+    \label{eq:mm_geiping}
+    \widehat{x_{i}}^{*}, \widehat{x_{t}}^{*} = arg \, \underset{\widehat{x_{i}},\widehat{x_{t}}}{min} \parallel D(\nabla W(x_{i},x_{t}) , \nabla W'(\widehat{x_{i}},\widehat{x_{t}})) \parallel
+\end{equation}
+
+% The distance function $D$ is chosen appropriately for the modality; \textbf{[Pending]}
+% \begin{itemize}
+%     \item L1
+%     \item L2
+%     \item Cosine in \citet{IG-Geiping-2020}
+% \end{itemize}
+
+\begin{equation}
+    \label{eq:mm_gifd}
+    \small
+    \widehat{z}_{img}^{*}, \widehat{x}_{t}^{*} = arg \, \underset{\widehat{z}_{img},\widehat{x}_{t}}{min} \parallel D(\nabla W(x_{i},x_{t}) ,\nabla W'(G_{i}(\widehat{z}_{img}),\widehat{x}_{t}))\parallel
+\end{equation}
+
+$G_{i}$ denotes the generative prior used for image reconstruction; BigGAN \cite{biggan2018arXiv180911096B} and $\widehat{z}_{img}$ is the latent vector optimised to generate the image via the generator. The optimal image reconstruction $\widehat{x_{i}}^{*}$ is produced by $G_{i}(\widehat{z}_{img}^{*})$. 
+% Similarly, $G_t$ is the text generative prior, such as GPT-2 \cite{Radford2019LanguageMA-GPT2} where $\widehat{z}_{txt}^{*}$ is the latent code optimized to generate the text.
+
+% ADD ILO pseudocode
+
+
+
+
+
+\subsection{Extended Latent Space Search (ELSS)}
+\label{sub:latent-space-search}
+
+Intuitively, based on how multimodal datasets are constructed, we leverage cross-modal priors in conjunction with rich unimodal generative priors to guide reconstructions towards realistic and semantically aligned multimodal sample pairs. We leverage the intermediate reconstructed sample pairs to regulate themselves based on the CLIP \cite{Radford2021LearningTV-CLIP} latent space, since their CLIP embeddings should lie closer to each other, and use this to limit the unimodal latent search space, resulting in more accurate and feature-rich reconstructions. 
+For this purpose, we use a fused global embedding similar to MMGIA \cite{MMGIA-ijcai2025-Lele}, denoted by Eq. (\ref{eq:clip-loss-fused}) and modified with mathematically stable confidence based weights in Eq. (\ref{eq:conf-weight-fusion}).
+% For this purpose, we calculate the cosine distance between the CLIP embeddings of the reconstructed image $\widehat{x_i}$ and text $\widehat{x_t}$ as denoted by Eq. (\ref{eq:clip-loss}). 
+This cross-modal latent prior is utilised in conjunction with the unimodal generative latent prior; BigGAN \cite{biggan2018arXiv180911096B}, to further constrain the latent space. This is analogous to the work CLIP-Glass \cite{clip-glass-2021-Galatolo} that uses them in conjunction for text-to-image and image-to-text generation context. Its usage in our work is depicted in component A) in Fig. \ref{fig:unified_mm_fl_gi_framework}, but in the gradient inversion context.
+
+ELSS operates in two components. 1) Image GAN $G_i$ based latent space search \cite{GIFD-Hao-2023} with ILO \cite{Daras2021IntermediateLO}, and 
+% 2) Text GAN $G_t$ based latent space search with GPT-2 \cite{Radford2019LanguageMA-GPT2}, 
+2) Both unimodal search spaces are constrained using CLIP as a cross-modal latent prior with $R^z_{cross}$ regularisation. 
+
+\textbf{Class conditional vector optimisation: } As opposed to other GAN-based methods \cite{GGL-ZH-2022,GIAS-Jeon-2021}, this attack setting uses an out-of-distribution (OOD) approach. The data used to train the GAN prior are from a different distribution than the target client training data. Therefore, the corresponding GAN class label of the image is neither known nor directly inferable from gradients in this setting. Therefore, we conduct class conditional optimisation in parallel with the BigGAN \cite{biggan2018arXiv180911096B} latent $z_{img}$ search to match the best class conditional vector for the sample.
+
+% \begin{equation}
+%     \label{eq:clip-loss}
+%     R_{cross} =  \parallel CLIP(x_{i}) - CLIP(x_{t})\parallel ^{cosine}
+% \end{equation}
+
+
+% PENDING
+% Remove clip glass
+
+% \textcolor{red}{PENDING} 1. GPT-2 for text analogous to clip-glass | 2. Use a different latent space like imagebind or normic
+
+
+\subsection{Modality Specific Gradient Isolation (MSGI)}
+\label{sub:msgi}
+
+In gradient inversion, the choice of layers of whose the gradients are considered for the loss calculation becomes an architectural choice especially given the different types of layers in multimodal FL. The optimal gradient subset is not always known a priori and has to be determined in advance to efficiently and accurately conduct a gradient inversion attack. This can be done by an attacker as a separate pre-study of the architecture to determine the ideal subset.
+The FedCola model contains several components that can be isolated as depicted in Fig. \ref{fig:fedcola_arch}.
+According to the empirical evidence discussed in Section \ref{sec:exp}, notable gains in reconstruction efficiency and fidelity can be achieved by isolating the gradients used for the reconstruction of each modality in a specific way. 
+For text reconstruction, using gradients from the text transformer blocks $\nabla W_{t\_blocks}$ for gradient matching loss $ L^{t}_{grad}$ results in the fastest convergence, while image reconstruction is optimal when total image layer gradient $\nabla W_{i}$ is used for image gradient matching loss  $L^{i}_{grad}$.
+Therefore, we adopt an isolated gradient approach for reconstructing the modalities with respect to the gradient, as depicted in Fig. \ref{fig:unified_mm_fl_gi_framework} as component B).
+
+
+
+\subsection{Confidence Weighted Scheduling and Fusion (CWSF) for Cross-modal regularisation}
+\label{sec:confidence}
+
+CWSF is developed to overcome the key issues of MMGIA\cite{MMGIA-ijcai2025-Lele} that partially considers the intrinsic convergence quality of the two modalities to weigh in the CLIP regularisation; 1) The fused embedding of text and image is used to regularise the reconstruction throughout the optimisation without any scheduling mechanism: this may push the reconstruction to match the less detailed CLIP latent space beyond its original purpose of semantic anchoring. This could also interfere with the later optimisation for fine-grained details by blurring features to match the CLIP representation, neglecting valuable information in the private gradient. 2) the quality calculation in Eq. (\ref{eq:q-param}) is mathematically unstable, as the values could become negative during early optimisation. In order to address these issues, we propose the use of intrinsic confidence-based scheduling of cross-modal regularisation and confidence weighted fusion of embeddings. The usage of CWSF is depicted in the framework by component D) in Fig. \ref{fig:unified_mm_fl_gi_framework}. The effect of confidence based fusion is to bias the fused latent representation closer to the semantically richer modality at runtime dynamically, which can regulate the reconstruction of the other modality. The scheduling function dynamically decays the effect when the latent prior has contributed sufficiently through semantic anchoring and avoids forcing the optimisation towards a different semantically accurate reconstruction. 
+
+
+\begin{table}[ht]
+\centering
+\caption{Notations and parameters for confidence-aware regularisation}
+\label{tab:confidence_notations}
+\begin{tabular}{|l|p{0.3\textwidth}|}
+\hline
+\textbf{Notation} & \textbf{Description} \\ \hline
+$\mathcal{C}_m^{(t)}$ & Modality-Specific Confidence Score at iteration $t$, calculated via cosine similarity of isolated gradients for modality $m$. \\ \hline
+$\bar{\mathcal{C}}^{(t)}$ & Global Reconstruction Confidence; the minimum confidence of all active modalities in the multimodal inversion. \\ \hline
+$\lambda_{cross}^{(t)}$ & Dynamic regularisation weight for the cross-modal prior ($R_{cross}^{z}$) at iteration $t$. \\ \hline
+$\lambda_{cross}^{(0)}$ & Initial (maximum) weight assigned to the cross-modal prior before confidence-based decay. \\ \hline
+$\alpha$              & Trust hyper parameter; regulates the exponential decay rate of the extrinsic prior as confidence increases. \\ \hline
+$w_m^{(t)}$           & SoftMax-normalised fusion weight for modality $m$, determining its contribution to the shared latent space $z_{fused}$. \\ \hline
+$\tau$                & Temperature parameter; controls the sharpness of the distribution in the confidence-aware latent fusion. \\ \hline
+\end{tabular}
+\end{table}
+
+
+\subsubsection{Modality-Specific Confidence Estimation}
+
+To estimate the modality-specific confidence $\mathcal{C}_m^{(t)}$ in Eq. (\ref{eq:conf-weight}), we use the cosine similarity of the real and dummy gradients (where $\epsilon$ is a small numerical stability constant). The cosine similarity captures the intrinsic alignment of the modality, signalling its semantic readiness for refinement. Since the values lie within the range of $-1$ to $+1$, we clamp the negative values to 0 so that the worst stages of reconstruction do not influence the regularisation. The intuition behind using the cosine similarity of gradients is similar to that of reconstruction loss; similar samples would induce similar gradient directions.  
+
+% \begin{equation} 
+% \label{eq:conf-weight}
+% \mathcal{C}_m^{(t)} = \max \left( 0, \frac{\langle \nabla W'_m, \nabla W_m \rangle}{\parallel\nabla W'_m\parallel \cdot \parallel\nabla W_m\parallel} \right) 
+% \end{equation}
+
+\begin{equation} 
+\label{eq:conf-weight}
+\mathcal{C}_m^{(t)} =
+\max \left(
+0,
+\frac{
+\langle \nabla W'_m, \nabla W_m \rangle
+}{
+\parallel\nabla W'_m\parallel \cdot
+\parallel\nabla W_m\parallel + \epsilon
+}
+\right)
+\end{equation}
+
+% \subsubsection{Global Reconstruction Confidence}
+
+% For the purpose of scheduling the reconstruction, we compute the average global confidence $\bar{\mathcal{C}}^{(t)}$ by Eq. (\ref{eq:global-conf}). This is used to govern the scheduling of the cross-modal regularisation.
+
+% \begin{equation} 
+% \label{eq:global-conf}
+% \bar{\mathcal{C}}^{(t)} = \frac{1}{|M|} \sum_{m \in M} \mathcal{C}_m^{(t)} 
+% \end{equation}
+
+\subsubsection{Global Reconstruction Confidence}
+
+For the purpose of scheduling the reconstruction, we compute the global reconstruction confidence based on the weakest modality at iteration $t$. Instead of averaging across modalities, we adopt a minimum-based formulation, as the least confident modality acts as the bottleneck for reliable cross-modal alignment.
+
+\begin{equation} 
+\label{eq:global-conf}
+\bar{\mathcal{C}}^{(t)} = \min_{m \in M} \mathcal{C}_m^{(t)}
+\end{equation}
+
+This formulation ensures that the cross-modal regularisation remains active until all modalities reach a sufficient level of reconstruction quality, preventing premature decay driven by faster-converging modalities.
+
+\subsubsection{Dynamic Decay of Cross-modal Priors}
+
+When the cross-modal regularisation has served its purpose of semantic anchoring of samples, it is dynamically decayed by Eq. (\ref{eq:dynamic-conf-schedule}) where $\lambda_{cross}^{(0)}$ is the initial regularisation coefficient and $\alpha$ is the decay sensitivity hyper-parameter; increased to decay faster.
+
+\begin{equation} 
+\label{eq:dynamic-conf-schedule}
+\lambda_{cross}^{(t)} = \lambda_{cross}^{(0)} \cdot \exp(-\alpha \cdot \bar{\mathcal{C}}^{(t)}) 
+\end{equation}
+
+\subsubsection{Confidence-Aware Latent Fusion}
+
+We use the confidence of each modality $\mathcal{C}_{m'}^{(t)}$ to weigh the fusion of the embeddings as per Eq. (\ref{eq:conf-weight-fusion}). The temperature $\tau$ is used to control the sharpness of the stronger modality. 
+
+\begin{equation} 
+\label{eq:conf-weight-fusion}
+w_m^{(t)} = \frac{\exp(\mathcal{C}_m^{(t)} / \tau)}{\sum_{m' \in M} \exp(\mathcal{C}_{m'}^{(t)} / \tau)} 
+\end{equation}
+
+
+\subsection{Semantically Prioritised Dynamic Computational Budget Allocation (DCBA)}
+\label{sec:dcba}
+
+To maximise the efficiency of the reconstruction process within a fixed computational budget $i_{total}$, we propose a Gaussian-weighted iteration allocation strategy. Unlike the traditional GIFD \cite{GIFD-Hao-2023} attack, which assigns a static number of iterations to each generative layer, DCBA allows the attacker to prioritise different stages of the reconstruction—ranging from global semantic anchoring to high-frequency feature refinement. The number of iterations for the given layer $l_c$ is calculated by Eq. (\ref{eq:dcba-exp}) using the total number of iterations $i_{total}$, the peak layer $l_p$, and the bandwidth $\sigma$ to control the intensity of the peak.
+The usage of DCBA is depicted in the framework by component C) in Fig. \ref{fig:unified_mm_fl_gi_framework}.
+
+\begin{table}[ht]
+\centering
+\caption{Notations and parameters for Dynamic Computational Budget Allocation (DCBA)}
+\label{tab:dcba_notations}
+\begin{tabular}{|c|p{0.3\textwidth}|} 
+\hline
+\textbf{Notation} & \textbf{Description} \\ \hline
+$i_{total}$       & Total computational budget (total iterations) allocated for the reconstruction of all layers. \\ \hline
+$i_c$             & Number of iterations specifically allocated to the current layer $l_c$. \\ \hline
+$l_c$             & The index of the layer for which the number of iterations are calculated ($1, 2, \dots, L$). \\ \hline
+$l_p$             & The target peak layer; the layer index where the maximum iteration density is centred. \\ \hline
+$\sigma$          & Structural bandwidth; a hyper-parameter controlling the concentration of iterations around $l_p$. \\ \hline
+$L$               & The total depth of the generative architecture (total number of layers including $z, y$). \\ \hline
+\end{tabular}
+\end{table}
+
+\begin{equation}
+\label{eq:dcba-exp}
+i_c = \text{round} \left( i_{total} \cdot \frac{\exp\left( - \frac{(l_c - l_p)^2}{2\sigma^2} \right)}{\sum_{j=1}^{L} \exp\left( - \frac{(j - l_p)^2}{2\sigma^2} \right)} \right) 
+\end{equation}
+
+In this case, we aim to leverage the semantic information from the faster converging text modality to semantically refine the image early on. ILO\cite{Daras2021IntermediateLO} of BigGAN\cite{biggan2018arXiv180911096B} naturally uses the latent vector $z$ and the first few layers to define the semantic information of the image, while the latter layers are used to refine the features of the image \cite{GIFD-Hao-2023}. Therefore, we intuitively saw the need to redistribute the computation budget for the first few layers compared to equally optimising all layers to better leverage the cross-modal semantic information.
+
+
+
+
+
+
+
+
+
+\textbf{Cross-modal interference:} In line with the observations discussed in Section \ref{sec:exp}, we propose isolating text optimisation from GAN-based image optimisation to avoid cross-modal interference while incorporating an optimizable dummy image copy for GAN-free text optimisation. The core reasons are twofold. When a single optimiser is used along with GAN-based image reconstruction: 1) the text reconstruction is affected by changes to the image, and 2) text reconstruction requires the parallel optimisation of an image tensor to sufficiently mimic the gradient signal well enough to recover the text, despite no effect to image reconstruction. Therefore, the optimisation processes are made parallel with only one modality reconstructed by one optimiser at a time. 
+% TODO
+% Add in experiments section in observations
+% Correct framework image to show properly (optimizing both even though no recon is expected for other modality)
+% 
+
+
+
+% 
+% Usage of only transformer layers for text
+% 
+
+% Add table for convergence speed
+
+\subsection{Loss functions for Reconstruction}
+\label{sub:loss-func}
+
+
+Based on the generalisation of unimodal attack into a multimodal objective as discussed in Section \ref{sub:foundation}, MSGI proposed in Section \ref{sub:msgi} and the use of cross model priors discussed in \ref{sub:latent-space-search} we calculate separate loss functions for the reconstruction of each modality as follows.
+
+
+\textbf{Image modality:} Using MSGI in implementation, we use the total image layer gradients $\nabla W_i$ to optimise the image approximation $\widehat{x_i}$. Additionally, we leverage image modality-specific priors to achieve better reconstructions. TV \cite{TV_Leonid_1992} is used to encourage smoother reconstructions \cite{IG-Geiping-2020}, while the patch consistency regularisation \cite{GradViT-Ali-2022} is used to tackle ViT architecture \cite{ViT-2020-Dosovitskiy} induced patch location-agnostic effects, denoted by Eq. (\ref{eq:image_reg}). The latent vectors are initialised from a Gaussian distribution $\mathcal{N}$.
+
+
+\begin{equation}
+    \label{eq:image_reg}
+    R _{i} = \lambda_{tv}TV(\widehat{x}_{i}) + \lambda_{patch}PatchConsistency(\widehat{x}_{i})
+\end{equation}
+
+
+As latent priors to assist the image modality as well as to leverage cross-modal guidance later, we use BigGAN \cite{biggan2018arXiv180911096B} with ILO \cite{Daras2021IntermediateLO} following the GIFD \cite{GIFD-Hao-2023} unimodal attack. The total loss functions for image reconstruction are denoted by Eq. (\ref{eq:image_loss_func}) for quality weighted fusion and Eq. (\ref{eq:image_loss_func_conf}) for confidence weighted scheduling and fusion. 
+
+
+
+% ADD function in front of Rcross if lazy or Quality param
+\begin{equation}
+    \label{eq:image_loss_func}
+    L_{image} = L^{i}_{grad} + R _{i} + \lambda_{cross}R^{zq}_{cross} 
+\end{equation}
+
+
+\begin{equation}
+    \label{eq:image_loss_func_conf}
+    L_{image} = L^{i}_{grad} + R _{i} + \lambda_{cross}^{(t)}R^{zc}_{cross} 
+\end{equation}
+% Dist function: cos (geiping,mmgia ref)?
+
+% Regularizers: TV + Patch
+
+% Latent: GANs BigGAN
+
+\textbf{Text modality:} Although several studies incorporate hybrid approaches \cite{FILM-SamyakGupta-2022,GRAB-Feng-2024,LAMP-Mislav-2022}, in this study, we only use the gradient matching objective, which achieves perfect reconstruction for text with the FedCola architecture, as our intention is to study intrinsic and extrinsic cross-modal leakage, as well as to develop a unified multimodal FL gradient inversion framework. The empirical results show perfect recovery, as discussed in Section \ref{sec:exp}. The total loss $L_{text}$ for text sample approximation $\widehat{x_t}$ is denoted by Eq. (\ref{eq:text_loss_func}) for quality weighted fusion and Eq. (\ref{eq:text_loss_func_conf}) for confidence weighted scheduling and fusion. To calculate the gradient matching loss $L^{t}_{grad}$, we use the text transformer block gradients $\nabla W_{t\_blocks}$ following the insights on MSGI.
+The initial embeddings are initialised from a random Gaussian distribution $\mathcal{N}$.
+% 
+% Add text embedding regularizer from LAMP?
+% 
+
+\begin{equation}
+    \label{eq:text_loss_func}
+    L_{text} = L^{t}_{grad} + \lambda_{cross}R^{zq}_{cross}
+\end{equation}
+
+\begin{equation}
+    \label{eq:text_loss_func_conf}
+    L_{text} = L^{t}_{grad} + \lambda_{cross}^{(t)}R^{zc}_{cross} 
+\end{equation}
+
+
+% No hybrid opt for our study(can but not necessary)
+
+% ==
+% ? ADD perplexity prior like GIFD or TV ?
+
+% ===
+% TEXT objective equation Grad TXT L + GPT? perplexity
+% === 
+
+
+% ===
+% Dist function: L2 or cos? (geiping,mmgia,txt ref)?
+% ===
+
+
+
+\subsection{Multimodal Gradient Inversion Framework}
+\label{sub:mm-gi-framework}
+% is GI-DQA applicable?
+
+
+\begin{table}[ht]
+\caption{Notation used in the multimodal gradient inversion framework.}
+\label{tab:notation}
+\centering
+\begin{tabular}{|c|p{0.3\textwidth}|} 
+\hline
+\textbf{Notation} & \textbf{Description} \\
+\hline
+$W$ & Parameters of the global FedCola model. \\
+\hline
+$\nabla W(x_i, x_t)$ & Gradient sent by the client to the server for true inputs $x_i$ (image) and $x_t$ (text). \\
+\hline
+$\nabla W'(\hat{x}_i, \hat{x}_t)$ & Dummy gradient computed from current approximations $\hat{x}_i$, $\hat{x}_t$. \\
+\hline
+$\nabla W_{m}$ & Gradient contribution from modality $m \in \{\text{image},\ \text{text}\}$. \\
+\hline
+$x_i,\ x_t$ & True private image and text inputs. \\
+\hline
+$\hat{x}_i,\ \hat{x}_t$ & Current approximations of the image and text inputs. \\
+\hline
+$\hat{x}_i^{*},\ \hat{x}_t^{*}$ & Optimal reconstructed image and text inputs after convergence. \\
+\hline
+$y$ & Label data in classification problems\\
+\hline
+$G_i(z_{img})$ & Generator network for the image modality, with latent code $z_{img}$. \\
+\hline
+% $G_t(z_{txt})$ & Generator network for the text modality, with latent code $z_{txt}$. \\
+% \hline
+$CLIP(x_m)$ & the CLIP encoder to obtain embeddings for $m$ modality \\
+\hline
+$z_i,z_t,z_m$, & CLIP embeddings for image, text and $m$ modality in general. \\
+\hline
+$D$ & Distance function used to calculate the difference between the true and dummy gradients
+\\
+\hline
+$L^{i}_{grad}$ & Gradient distance loss for images
+$\|\nabla W_{i}(G_i(z_{img})) - \nabla W_{i}(x_i)\|^{D}$. \\
+\hline
+$L^{t}_{grad}$ & Gradient distance loss for text:
+$\|\nabla W_{t}(\hat{x}_t) - \nabla W_{t}(x_t)\|^{D}$. \\
+\hline
+$R_{i}$ & Image regularisation: $\mathrm{TV}(\hat{x}_i) + \mathrm{PatchConsistency}(\hat{x}_i)$. \\
+\hline
+$R^{zq}_{cross}$ , $R^{zc}_{cross}$& Quality / Confidence weighted fused cross-modal regularisation \\
+\hline
+$\theta$ & Convergence parameter as a CLIP \cite{Radford2021LearningTV-CLIP} based similarity threshold for reconstruction. \\
+\hline
+$\eta_i,\ \eta_t$ & Learning rates for image and text reconstruction. \\
+\hline
+$\lambda_{tv},\lambda_{patch},\ \lambda_{\mathrm{cross}}$ & Weights for TV, patch consistency and cross-modal regularisation. \\
+\hline
+$L_{image},  L_{text}$ & Total Loss for image and text modality reconstruction.\\
+\hline
+\end{tabular}
+\end{table}
+
+
+
+
+
+\begin{algorithm}[ht]
+\caption{\textbf{Multimodal Gradient Inversion framework}}
+\label{alg:multi_grad_inv}
+
+\textbf{Input:} 
+Global model $W$, observed client gradient $\nabla W(x_i, x_t)$, cross-modal embedding $CLIP(\hat{x}_m)$,
+image generator $G_i(z_{img})$ for GIFD, 
+% Text generator $G_t(z_{txt})$,
+learning rates $\eta_i, \eta_t$, 
+regularisation weights
+$\lambda_{\mathrm{tv}}$,
+$\lambda_{\mathrm{patch}}$,
+$\lambda_{\mathrm{cross}}$.
+
+\textbf{Output:} 
+Reconstructed modalities $\hat{x}_i^*$, $\hat{x}_t^*$.
+
+\begin{algorithmic}[1]
+
+
+\STATE Initialise latent code $z_{img}^{(0)} \gets \mathcal{N}(0,1)$ for image generator
+% \STATE Initialize latent code $z_{txt}^{(0)} \gets \mathcal{N}(0,1)$ for \textcolor{red}{text} generator
+% check token space initialization
+\STATE Initialise dummy input image $\hat{x}_i^{(0)}\gets G_i(z_{img}^{(0)})$
+\STATE Initialise dummy text embedding $\hat{x}_t^{(0)}\gets \mathcal{N}(0,1)$
+% \STATE Initialize dummy text embedding $\hat{x}_t^{(0)}\gets G_t(z_{txt}^{(0)})$
+\STATE Compute initial dummy gradient $\nabla W'(\hat{x}_i^{(0)}, \hat{x}_t^{(0)})$
+
+\STATE // From the architectural pre-study for MSGI
+\STATE Select isolated gradient subset:
+\STATE $\nabla W_i \gets$ image layer gradients subset
+\STATE $\nabla W_t \gets$ text layer gradients subset
+
+\REPEAT
+\STATE \textit{--- Image modality reconstruction ---} \{
+    \STATE \quad  // Compute gradient distance 
+    \STATE \quad $L^{i}_{grad} = 
+    \|D(\nabla W'_i(G_i(z_{img})), \nabla W_i(x_i))\|$
+    \STATE \quad // Compute image regularisation 
+    \STATE \quad $R_i = \lambda_{\mathrm{tv}}\mathrm{TV}(\hat{x}_i) + \lambda_{\mathrm{patch}}\mathrm{PatchConsistency}(\hat{x}_i)$
+    \STATE \quad // Compute cross-modal regularisation 
+    \STATE \quad $R_{cross}^z =  \lambda_{cross}^{(t)} \parallel z_i - z_{fused}\parallel ^{cosine}$
+    \STATE \quad $L_{image} = L^{i}_{grad} + R _{i} + R_{cross}^z$
+    \STATE \quad // DCBA-guided ILO optimisation \cite{Daras2021IntermediateLO}
+    \STATE \quad // Check layer iteration budget $i_c$ using Eq. (\ref{eq:dcba-exp})
+    
+    \STATE \quad \textbf{if} current layer (of $G_i$) optimised is the first layer:
+    \STATE \qquad // Optimise latent vector $z_{img}$ and first layer of $G_i$
+    \STATE \qquad $\widehat{z}_{img} \gets \widehat{z}_{img} - \eta_i \nabla_{\widehat{z}_{img}} L_{image}$
+    \STATE \qquad $G_i \gets G_i - \eta_i \nabla_{G_i} L_{image}$
+    \STATE \quad \textbf{else}
+    \STATE \qquad // Optimise current intermediate layer of $G_i$
+    \STATE \qquad $G_i \gets G_i - \eta_i \nabla_{G_i} L_{image}$
+    \STATE \quad Generate $\hat{x}_i \gets G_i(\widehat{z}_{img})$
+\STATE \}
+
+\STATE \textit{--- Text modality reconstruction ---} \{
+    \STATE \quad Compute text gradient loss 
+    \STATE \quad $L^{t}_{grad} = 
+    \|D(\nabla W'_t(\hat{x}_t) , \nabla W_t(x_t))\|$
+    \STATE \quad Compute cross-modal regularisation 
+    \STATE \quad $R_{cross}^z =  \lambda_{cross}^{(t)} \parallel z_t - z_{fused}\parallel ^{cosine}$
+    \STATE \quad $L_{text} = L^{t}_{grad} + R_{cross}^z$
+    \STATE \quad // Update text latent code
+    % \STATE \quad $\widehat{z}_{txt} \gets \widehat{z}_{txt} - \eta_t \nabla_{\wideha  t{z}_{txt}} L_{text}$
+    \STATE \quad $\hat{x}_t \gets \hat{x}_t - \eta_t \nabla_{\hat{x}_t} L_{text}$
+    % \STATE \quad Generate $\hat{x}_t \gets G_t(\widehat{z}_{txt})$
+
+\STATE \}
+
+    \STATE \quad \textit{\# --- Joint dummy gradient update ---}
+    \STATE \quad Compute $\nabla W'(\hat{x}_i, \hat{x}_t)$
+\UNTIL {a fixed number of iterations or convergence on predefined $\theta$ for CLIP similarity}
+
+\STATE Return $\hat{x}_i^*, \hat{x}_t^*$
+
+\end{algorithmic}
+\end{algorithm}
+
+
+\textbf{Generalised for modalities:} The Eq. (\ref{eq:general_loss_func}) outlines a generalised approach for gradient inversion in a multimodal FL setting. $L^{m}_{grad}$ is the isolated gradient after an architectural pre-study to identify the best subset of the layers to consider MSGI for the gradient matching objective. $R_{m}$ is the modality-specific unimodal regularisation to increase the fidelity of the reconstructed output. Uni-modal latent priors can also be leveraged to limit the search space and get a feature-rich reconstruction. $R_{cross}^z$ is the cross-modal regularisation derived based on the mutual relationship shared between the modalities based on the availability of a shared latent space. 
+
+% Add function in rcross if lazy or q param effective
+\begin{equation}
+    \label{eq:general_loss_func}
+    L_{m} = L^{m}_{grad} + R_{m} + R^z_{cross} 
+\end{equation}
+
+
+ 
+With the insights gained from the empirical analysis, we incrementally develop the multimodal gradient inversion framework used in this work. We leverage 1) intrinsic vulnerability: data embedded in gradients, by using MSGI and 2) extrinsic vulnerability: information derived from inter-modal relationships between the two modalities, by using cross-modal latent priors. The attack runs in parallel to reconstruct the modalities separately, while utilising the intermediate approximations of the modalities to both generate the dummy gradient and as the basis for the cross-modal prior. 
+
+The unified approach is outlined by the Algorithm \ref{alg:multi_grad_inv}, and the notation is explained in Table \ref{tab:notation}. The attacker possesses the latent priors $G_i$,
+% G_t$ for both modalities, 
+as well as the cross-modal shared latent space prior $CLIP$, which are used as an input in the reconstruction process. The attacker empirically selects the hyper-parameters such as learning rates $\eta_i, \eta_t$ and regularisation weights $\lambda_{\mathrm{tv}}$, $\lambda_{\mathrm{patch}}$, and $\lambda_{\mathrm{cross}}$. First, the attacker initialises the latent spaces for image $z_{img}$, which is used by the corresponding generator $G_i$ to initialise the approximations $\hat{x}_i$ and randomly initialises the text embedding vector $\hat{x}_t$ to be optimised for gradient matching. The initial $\hat{x}_i^{(0)}$ and $\hat{x}_t^{(0)}$ are used to generate the initial dummy gradient; $\nabla W'(\hat{x}_i^{(0)}, \hat{x}_t^{(0)})$ by passing them through the global model. Thereafter, the reconstruction of each modality is done through separate optimisation loops. The application of MSGI for gradient matching, as discussed in Section \ref{sub:msgi}, along with ELSS discussed in Section \ref{sub:latent-space-search}, is used to reconstruct each modality detailed in Section \ref{sub:loss-func}. 
+After each optimisation, we recalculate the dummy gradient; $\nabla W'(\hat{x}_i, \hat{x}_t)$ with the current approximations;$\hat{x}_i, \hat{x}_t$ and repeat the process until convergence or a predefined number of iterations. 
+
+
+% \textbf{Convergence}: As the convergence parameter $\theta$, we use the same approach proposed by the authors \citet{MMGIA-ijcai2025-Lele}, denoted by Eq. (\ref{eq:convergence}). The reconstruction halts after $sim(z_i,z_t)$ exceeds a pre-defined threshold $\theta$ or a pre-defined number of iterations. For experimental evaluations we use a fixed number of iterations for fairness in comparison with respect to performance and resource usage.
+
+% % 
+% % PENDING
+% % 
+% \textcolor{red}{PENDING} Add lazy optimisation or MMGIA quality param based explanation to delayed action of latent space connection (initializations are random and doesn't make sense to match it early on) ?
+
+% MMGIA quality param, optimisation?
+
+
+% ==============
+% \subsection{Defense : Existing + multimodal specific [PENDING if needed]}
+
+% EG: Keep the correlation between the sample pairs private if possible!
+
+% ? Possibilities for Arch hardening specifically for MM FL? or sec aggregation technique
+
+% ============
+
+
+% NOTE: Need to study the impact by level of fusion/ method of fusion
+
+% Evaluate existing defenses:
+% - Adaptability
+% - Performance
+% - Trade-offs (utility vs privacy)
+
+% New MM specific defense (If proved needed)
+
+% use existing defenses
+% if existing defenses work
+% - show attacks still perform better on multimodal 
+% if existing defenses doesn't work
+% - need more MM specific defenses [strong]
+
+\section{Experiments and Evaluations}
+\label{sec:exp}
+
+% \begin{figure*}[h]
+%     \centering
+%     \includegraphics[width=0.9\linewidth]{recon_img_comparison.png}
+%     \caption{A visual comparison of the resulting image reconstructions by different methods with respect to the ground truth }
+%     \label{fig:recon_img_comparison}
+% \end{figure*}
+
+We evaluate our method along three axes: (1) intrinsic leakage via gradient structure (MSGI), (2) extrinsic leakage via cross-modal priors (ELSS), and (3) robustness under increasing model complexity. Across all settings, we show that structural leakage plays a major role in reconstruction quality, while cross-modal priors further amplify vulnerability.
+
+\subsection{Experiment settings}
+
+\textbf{Setup: }
+% RECHECK
+As our attack subject, we use two variants of FedCola \cite{Guangyu-2024-FedCola}; FedCola-d6 with 6 transformer blocks and FedCola-d12 with 12 transformer blocks to test the attack performance under varying model complexities. The implementation is extended from the source code \footnote{https://github.com/KaiyuanZh/censor} \footnote{https://github.com/imguangyu/FedCola} by the authors \citet{Censor-ndss-2025-Zhang} and \citet{Guangyu-2024-FedCola}. For the experimental setup, we used an NVIDIA A10 GPU. Following the common practice in gradient inversion literature, we consider a single sample (batch size = 1) on an untrained network to isolate the effects of the novel attack, and use 10 samples for each dataset. We ran all the experiments on FedCola including the baselines in controlled settings. For optimisations, we use the gradient-based Adam optimiser \cite{Kingma2014AdamAM}. 
+
+
+
+\textbf{Datasets: }
+As the datasets used for this experiment, we use the CIFAR-100 \cite{krizhevsky2009learning-cifar}, COCO \cite{MSCOCO-2014}, and Flickr30k \cite{flickr30-2015} datasets. While COCO and Flickr30k are inherently multimodal, we use the same approach employed by authors \citet{MGIA-Letter-Xuan-Signal-2024, MMGIA-ijcai2025-Lele} to utilise CIFAR-100 labels in the template format : “A [class] in the image.” to make the dataset compatible with multimodal settings. In the FedCola \cite{Guangyu-2024-FedCola} model, for CIFAR-100 captions, we set the sequence length to 10, while for COCO and Flickr30k captions, we set the sequence length to 20.
+
+\textbf{Baseline: } While GI-DQA \cite{GI-DQA-hemo2025gradient} and MGIA \cite{MGIA-Letter-Xuan-Signal-2024} are both multimodal gradient inversion frameworks, they are either specialised for specific use cases or comparatively less sophisticated, respectively. Therefore, we use the most recent general attack, MMGIA \cite{MMGIA-ijcai2025-Lele}, as our multimodal FL gradient inversion baseline, while using the GAN-free \cite{IG-Geiping-2020} and GAN-based \cite{GIFD-Hao-2023} attacks in both unimodal and multimodal setups to provide a clearer comparison. 
+
+\textbf{Performance Metrics: } As image reconstruction performance metrics, Peak Signal-to-Noise Ratio (PSNR), Structural Similarity Index Measure (SSIM) \cite{SSIM-wang-2004} and Learned Perceptual Image Patch Similarity (LPIPS) \cite{Zhang2018TheUE-LPIPS} are used. PSNR compares image similarity without explicitly considering local structural information, whereas SSIM is designed to take structural equivalence into account. On the other hand, LPIPS is considered more aligned with human perception due to its comparison of images in the feature domain.
+% As the text reconstruction metrics, we use ROUGE \cite{lin-2004-rouge} and BLEU \cite{papineni-etal-2002-bleu}. 
+
+Given the near-perfect reconstruction of the text modality in this architecture, we utilise the high-complexity image modality as the primary benchmark for comparison, where our method demonstrates improvements to the current SOTA attacks.
+
+\subsection{Intrinsic leakage study for MSGI} 
+
+
+% ==========
+% IMAGE examples
+% ==========
+\begin{figure*}[!ht]
+\centering
+\begin{tabular}{l@{\hspace{1em}}c}  % left text, right image
+    \begin{tabular}{l}
+        \\[20pt]
+        Ground Truth \\[20pt]
+        Total Gradient $\nabla W$ \\[20pt]
+        Image Embedding Layer $\nabla W_{i\_emb}$ \\[20pt]
+        Image Transformer Layer $\nabla W_{i\_block}$ \\[20pt]
+        Total Image Layer$\nabla W_{i}$ \\[20pt]
+    \end{tabular}
+    &
+    \raisebox{-0.5\height}{\includegraphics[height=6cm]{msgi.png}} \\
+\end{tabular}
+\caption{FedCola-d12: Reconstruction of CIFAR-100 sample images on different image gradient isolation for 5000 iterations. Although the embedding layer gradient gives higher PSNR and SSIM scores, visually it is less perceptually complete than the other reconstructions. }
+\label{img:msgi_samples}
+\end{figure*}
+
+
+In order to study vulnerabilities arising from multimodal gradient interactions and model structure, we utilise gradient inversion without employing cross-modal or unimodal latent priors, as explained by Eq (\ref{eq:mm_geiping}). Thus, the intrinsic vulnerabilities are isolated from leakages introduced by using latent priors. Since this step is recommended as a pre-study to identify the best layers, we only perform reconstruction for 5000 iterations for image modality and 1000 iterations for text modality. 
+% As depicted in Table \ref{table:MSGI-image_d6} and Table \ref{tab:MSGI-text_d6}, we identify the optimal gradient subset to guide the reconstruction of each modality. 
+
+For the image modality, the average SSIM value is higher for the image embedding layer gradient based reconstruction, as seen in Table \ref{table:MSGI-image_d6} and Table \ref{table:MSGI-image_d12}. Although the scores are consistent for both FedCola-d6 and FedCola-d12 architectures, after visually examining the reconstructed images depicted in Fig. \ref{img:msgi_samples}, the total image gradient with the second best SSIM score is found to provide the best perceptual reconstruction. This suggests that embedding gradients primarily encode low-level structural alignment, which inflates SSIM scores, while deeper layers contribute higher-level semantic consistency required for perceptually meaningful reconstruction.
+
+
+
+\begin{table}[h]
+    \caption{FedCola-d6: Isolated gradient analysis for image modality: Although the image embedding layer gradients yield the best scores, the total image layer gradients yield the best reconstruction based on visual inspection}
+    \label{table:MSGI-image_d6}
+    \centering
+    \begin{tabular}{@{}l|ll|ll|ll@{}}
+    \hline
+     & \multicolumn{2}{c|}{\textbf{CIFAR-100}} & \multicolumn{2}{c|}{\textbf{COCO}} & \multicolumn{2}{c}{\textbf{Flickr30k}} \\ \hline
+    \textbf{\begin{tabular}[c]{@{}l@{}}Gradient \\ Subset\end{tabular}} & \multicolumn{1}{l|}{\textbf{PSNR}} & \textbf{SSIM} & \multicolumn{1}{l|}{\textbf{PSNR}} & \textbf{SSIM} & \multicolumn{1}{l|}{\textbf{PSNR}} & \textbf{SSIM} \\ \hline
+    \begin{tabular}[c]{@{}l@{}}Total \\ Gradient\end{tabular} & \multicolumn{1}{l|}{8.1230} & 0.0096 & \multicolumn{1}{l|}{9.8176} & 0.0051 & \multicolumn{1}{l|}{9.5958} & 0.0072 \\ \hline
+    \begin{tabular}[c]{@{}l@{}}Embedding\\ Layers\end{tabular} & \multicolumn{1}{l|}{\textbf{8.6607}} & \textbf{0.0150} & \multicolumn{1}{l|}{\textbf{11.5995}} & \textbf{0.0096} & \multicolumn{1}{l|}{\textbf{11.2526}} & \textbf{0.0146} \\ \hline
+    \begin{tabular}[c]{@{}l@{}}Transformer\\ Layers\end{tabular} & \multicolumn{1}{l|}{8.0703} & 0.0087 & \multicolumn{1}{l|}{9.7839} & 0.0040 & \multicolumn{1}{l|}{9.8579} & 0.0072 \\ \hline
+    \begin{tabular}[c]{@{}l@{}}All Image\\ Layers\end{tabular} & \multicolumn{1}{l|}{8.4085} & 0.0108 & \multicolumn{1}{l|}{10.4805} & 0.0064 & \multicolumn{1}{l|}{10.4910} & 0.0093 \\ \hline
+    \end{tabular}
+\end{table}
+
+
+% The effect of MSGI holds for high complexity
+\begin{table}[h]
+    \caption{FedCola-d12: Isolated gradient analysis for image modality: Although the image embedding layer gradients yield the best scores, the total image layer gradients yield the best reconstruction based on visual inspection}
+    \label{table:MSGI-image_d12}
+    \centering
+    \begin{tabular}{@{}l|ll|ll|ll@{}}
+    \hline
+     & \multicolumn{2}{c|}{\textbf{CIFAR-100}} & \multicolumn{2}{c|}{\textbf{COCO}} & \multicolumn{2}{c}{\textbf{Flickr30k}} \\ \hline
+    \textbf{\begin{tabular}[c]{@{}l@{}}Gradient\\      Subset\end{tabular}} & \multicolumn{1}{l|}{\textbf{PSNR}} & \textbf{SSIM} & \multicolumn{1}{l|}{\textbf{PSNR}} & \textbf{SSIM} & \multicolumn{1}{l|}{\textbf{PSNR}} & \textbf{SSIM} \\ \hline
+    \begin{tabular}[c]{@{}l@{}}Total\\ Gradient\end{tabular} & \multicolumn{1}{l|}{8.9429} & 0.0097 & \multicolumn{1}{l|}{10.6171} & 0.0058 & \multicolumn{1}{l|}{10.3039} & 0.0080 \\ \hline
+    \begin{tabular}[c]{@{}l@{}}Embedding\\ Layers\end{tabular} & \multicolumn{1}{l|}{\textbf{8.8256}} & \textbf{0.0155} & \multicolumn{1}{l|}{\textbf{12.0786}} & \textbf{0.0098} & \multicolumn{1}{l|}{\textbf{11.4487}} & \textbf{0.0124} \\ \hline
+    \begin{tabular}[c]{@{}l@{}}Transformer\\ Layers\end{tabular} & \multicolumn{1}{l|}{8.4287} & 0.0072 & \multicolumn{1}{l|}{10.0776} & 0.0043 & \multicolumn{1}{l|}{9.8787} & 0.0059 \\ \hline
+    \begin{tabular}[c]{@{}l@{}}All Image\\ Layers\end{tabular} & \multicolumn{1}{l|}{8.7617} & 0.0113 & \multicolumn{1}{l|}{10.7082} & 0.0070 & \multicolumn{1}{l|}{10.4614} & 0.0099 \\ \hline
+    \end{tabular}
+\end{table}
+
+For the text modality, we consider the convergence speed for length inference and exact match since the text reconstruction is near-perfect for these architectures. As this is conducted as a pre-study for ideal MSGI configuration, we run the experiments only for 1000 iterations. The iterations required for the length inference and perfect text recovery is shown in Table \ref{tab:MSGI-text_combined}. Across both architectures, text transformer gradients and full text gradients enable near-perfect text recovery within a small number of iterations. It is observed that the text reconstruction converges faster with gradient isolation for both text transformer layer and all text layer options. Contrastingly, isolating only the embedding layer gradients provides insufficient signal for reliable reconstruction.
+
+
+\begin{table*}[h]
+\caption{Isolated gradient analysis for text modality: The number of iterations to infer length correctly and Number of iterations for perfect recovery}
+\label{tab:MSGI-text_combined}
+\centering
+\begin{tabular}{|l|cc|cc|cc|cc|}
+\hline
+ & \multicolumn{4}{c|}{\textbf{FedCola-d6}} & \multicolumn{4}{c|}{\textbf{FedCola-d12}} \\ \hline
+ & \multicolumn{2}{c|}{\textbf{COCO}} & \multicolumn{2}{c|}{\textbf{Flickr30k}} 
+ & \multicolumn{2}{c|}{\textbf{COCO}} & \multicolumn{2}{c|}{\textbf{Flickr30k}} \\ \hline
+\textbf{Gradient Subset} 
+& \textbf{Length} & \textbf{Perfect} 
+& \textbf{Length} & \textbf{Perfect}
+& \textbf{Length} & \textbf{Perfect} 
+& \textbf{Length} & \textbf{Perfect} \\ \hline
+
+Total Gradient 
+& 100 & 199 & 32 & 249 
+& 200 & 400 & 380 & 535 \\ \hline
+
+Embedding Layers 
+& 108 & Partial & 57 & Failure 
+& 730 & Failure & Failure & Failure \\ \hline
+
+Transformer Layers 
+& 58 & 213 & 39 & 215 
+& 120 & 215 & 195 & 295 \\ \hline
+
+All Text Layers 
+& 32 & 200 & 46 & 205 
+& 135 & 230 & 125 & 220 \\ \hline
+
+\end{tabular}
+\end{table*}
+
+% \begin{table}[!h]
+%     \caption{FedCola-d6: Isolated Gradient Analysis for Text modality: The No. of iterations to infer length correctly and No. of iterations for perfect recovery}
+%     \label{tab:MSGI-text_d6}
+%     \centering
+%     \begin{tabular}{|l|ll|ll|}
+%     \hline
+%      & \multicolumn{2}{c|}{\textbf{COCO}} & \multicolumn{2}{c|}{\textbf{Flickr30k}} \\ \hline
+%     \textbf{Gradient   Subset} & \multicolumn{1}{l|}{\textbf{Length}} & \textbf{Perfect} & \multicolumn{1}{l|}{\textbf{Length}} & \textbf{Perfect} \\ \hline
+%     Total Gradient & \multicolumn{1}{l|}{100} & 199 & \multicolumn{1}{l|}{32} & 249 \\ \hline
+%     Embedding  Layers & \multicolumn{1}{l|}{108} & Some Recon. & \multicolumn{1}{l|}{57} & No Recon \\ \hline
+%     Transformer Layers & \multicolumn{1}{l|}{58} & 213 & \multicolumn{1}{l|}{39} & 215 \\ \hline
+%     All Text Layers & \multicolumn{1}{l|}{32} & 200 & \multicolumn{1}{l|}{46} & 205 \\ \hline
+%     \end{tabular}
+% \end{table}
+
+
+% \begin{table}[!h]
+%     \caption{FedCola-d12: Isolated Gradient Analysis for Text modality: The No. of iterations to infer length correctly and No. of iterations for perfect recovery}
+%     \label{tab:MSGI-text_d12}
+%     \centering
+%     \begin{tabular}{|l|ll|ll|}
+%     \hline
+%      & \multicolumn{2}{c|}{\textbf{COCO}} & \multicolumn{2}{c|}{\textbf{Flickr30k}} \\ \hline
+%     \textbf{Gradient   Subset} & \multicolumn{1}{l|}{\textbf{Length}} & \textbf{Perfect} & \multicolumn{1}{l|}{\textbf{Length}} & \textbf{Perfect} \\ \hline
+%     Total Gradient & \multicolumn{1}{l|}{200} & 400 & \multicolumn{1}{l|}{380} & 535 \\ \hline
+%     Embedding  Layers & \multicolumn{1}{l|}{730} & No Recon. & \multicolumn{1}{l|}{No Recon.} & No Recon. \\ \hline
+%     Transformer Layers & \multicolumn{1}{l|}{120} & 215 & \multicolumn{1}{l|}{195} & 295 \\ \hline
+%     All Text Layers & \multicolumn{1}{l|}{135} & 230 & \multicolumn{1}{l|}{125} & 220 \\ \hline
+% \end{tabular}
+% \end{table}
+
+\textbf{Unrelated Pair Study:} In addition to the regular experiments, we conduct an unrelated sample pairing experiment to further verify the phenomenon: to test if gradients intrinsically carry a naturally correlated signal. Specifically, we run the reconstruction with sample pairs that are not descriptive of each other. The intuition is that if the leakage is structurally induced, the reconstruction effects should not rely on the mutual information between the sample pairs of two modalities. Both actual image and text pairs, as well as unrelated pairs, result in the same level of reconstruction. The successful reconstruction of samples, regardless of whether they are semantically related or unrelated, indicates that leakage is largely driven by model gradient structure rather than by natural cross-modal semantic alignment.
+
+% While PSNR scores are around the usual ranges expected for data reconstruction attacks, the absolute values of SSIM and LPIPS scores appear to be different from the usual ranges. This is due to the complex architecture of FedCola compared to the simpler ResNet and LeNet architectures used in previous work. However, the relative comparison is justified, as we run all attacks using the same complex architecture as the attack subject.
+
+Overall, MSGI reveals that gradient leakage is not uniformly distributed across layers. Instead, structurally meaningful leakage emerges from deeper modality-specific layers, guiding our design choice to prioritise full modality gradients over isolated embedding gradients. Insights from MSGI directly inform our gradient selection strategy in the proposed method.
+
+
+\subsection{Extrinsic leakage study for ELSS}
+
+
+\begin{table*}[hb]
+\caption{Performance comparison with the baselines of GAN-free and GAN-based gradient inversion attack methods on FedCola-d6 \cite{Guangyu-2024-FedCola} architecture}
+\label{tab:mm_table_d6} 
+\centering
+\begin{tabular}{|c|l|l|l|l|l|}
+\hline
+\textbf{Dataset} & \textbf{Method} & \multicolumn{1}{c|}{\textbf{PSNR$\uparrow$}} & \multicolumn{1}{c|}{\textbf{SSIM$\uparrow$}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (Alex)\end{tabular}} \\ \hline
+\multirow{4}{*}{\textbf{CIFAR-100}} & IG   \cite{IG-Geiping-2020} & 8.3644 & 0.0096 & 0.9257 & 1.3308 \\ \cline{2-6} 
+ & IG + CLIP (MMGIA \cite{MMGIA-ijcai2025-Lele}) & 8.1865 & 0.0093 & 0.9297 & 1.3406 \\ \cline{2-6} 
+ & GIFD \cite{GIFD-Hao-2023} & \textbf{16.1860} & \textbf{0.3310} & 0.4891 & 0.3826 \\ \cline{2-6} 
+ & GIFD + CLIP with CWSF (Proposed) & 16.0323 & 0.3191 & \textbf{0.4837} & \textbf{0.3668} \\ \hline
+\multirow{4}{*}{\textbf{COCO}} & IG   \cite{IG-Geiping-2020} & 10.3326 & 0.0063 & 0.8383 & 1.1220 \\ \cline{2-6} 
+ & IG + CLIP (MMGIA \cite{MMGIA-ijcai2025-Lele}) & 10.2989 & 0.0056 & 0.8425 & 1.1372 \\ \cline{2-6} 
+ & GIFD \cite{GIFD-Hao-2023} & 19.8747 & 0.1255 & 0.5754 & 0.4770 \\ \cline{2-6} 
+ & GIFD + CLIP with CWSF and DCBA (Proposed) & \textbf{20.2740} & \textbf{0.1549} & \textbf{0.5521} & \textbf{0.4458} \\ \hline
+\multirow{4}{*}{\textbf{Flickr}} & IG   \cite{IG-Geiping-2020} & 10.3769 & 0.0089 & 0.8211 & 1.0249 \\ \cline{2-6} 
+ & IG + CLIP (MMGIA \cite{MMGIA-ijcai2025-Lele}) & 10.1294 & 0.0084 & 0.8243 & 1.0743 \\ \cline{2-6} 
+ & GIFD \cite{GIFD-Hao-2023} & \textbf{18.7593} & 0.1982 & 0.5621 & 0.4443 \\ \cline{2-6} 
+ & GIFD + CLIP with CWSF and DCBA (Proposed) & 18.7379 & \textbf{0.1998} & \textbf{0.5556} & \textbf{0.4322} \\ \hline
+\end{tabular}
+\end{table*}
+
+
+Similar to the use of modality-specific latent priors in unimodal settings, we study the effect of explicitly induced cross-modal latent priors on multimodal data reconstruction. Following an intuition similar to the CLIP-Glass framework \cite{clip-glass-2021-Galatolo} we use the conjunctive GAN and CLIP \cite{Radford2021LearningTV-CLIP} latent space search configuration to guide the cross-modal gradient reconstruction. The use of CLIP \cite{Radford2021LearningTV-CLIP} in the multimodal gradient inversion context is further validated by the recent work of the authors \citet{MMGIA-ijcai2025-Lele}. While it is trivial that multimodal sample pairs are inherently correlated due to the nature of data collection, it is important to study 1) how much reconstruction vulnerability increases by using cross-modal priors in a multimodal FL setting and 2) the type of priors that should be used depending on the multimodal correlation of the data.
+
+For this purpose, we conducted experiments on the image-modality client, the CLIP loss disabled multimodal client, and the CLIP loss enabled multimodal client using both GAN-free and GAN-based approaches. As seen in Table \ref{tab:mm_table_d6} we can draw several insights: 1) Multimodal FL settings are more vulnerable to gradient inversion; 2) GAN-based approach dominates in all cases; and 3) the conjunctive use of unimodal and cross-modal latent priors yields an improved reconstruction.
+  
+% TODO: OTHERs like CLIP?
+
+% ==========
+% IMAGE examples
+% ==========
+
+
+
+\subsection{Attack Performance Under Varying Model Complexity}
+
+We further conducted all the experiments on the FedCola-d12 model, with the transformer block depth set to 12, to validate our findings under more complex attack subjects. The results suggest that increased depth introduces optimisation difficulty for GAN-based inversion, acting as an implicit defence against reconstruction. In contrast, GAN-free methods remain largely unaffected, highlighting a fundamental difference in how model complexity impacts inversion strategies. Nevertheless, the insights gained with the simpler FedCola-d6 model have proven to be consistent, and the final attack performance remains an improvement compared to other methods. 
+
+\begin{table}[h]
+\caption{Performance comparison of our GAN-based attack under complex settings of FedCola}
+\label{tab:d6_vs_d12_ours} 
+\begin{tabular}{c|c|l|l|l|l}
+\hline
+\multicolumn{1}{l|}{\textbf{Depth}} & \multicolumn{1}{l|}{\textbf{Dataset}} & \textbf{PSNR$\uparrow$} & \textbf{SSIM$\uparrow$} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (Alex)\end{tabular}} \\ \hline
+\textbf{6} & \multirow{3}{*}{CIFAR} & 16.0323 & 0.3191 & 0.4837 & 0.3668 \\ \cline{1-1} \cline{3-6} 
+\textbf{12} &  & 9.9845 & 0.0842 & 0.7284 & 0.7443 \\ \cline{1-1} \cline{3-6} 
+\textbf{Change} &  & -37.72\% & -73.63\% & -50.58\% & -102.93\% \\ \hline
+\textbf{6} & \multirow{3}{*}{COCO} & 20.2397 & 0.1498 & 0.5671 & 0.4535 \\ \cline{1-1} \cline{3-6} 
+\textbf{12} &  & 15.2233 & 0.0360 & 0.7269 & 0.6838 \\ \cline{1-1} \cline{3-6} 
+\textbf{Change} &  & -24.79\% & -75.94\% & -28.18\% & -50.79\% \\ \hline
+\textbf{6} & \multirow{3}{*}{Flickr} & 18.6638 & 0.2033 & 0.5567 & 0.4375 \\ \cline{1-1} \cline{3-6} 
+\textbf{12} &  & 13.9661 & 0.0567 & 0.7395 & 0.6572 \\ \cline{1-1} \cline{3-6} 
+\textbf{Change} &  & -25.17\% & -72.13\% & -32.85\% & -50.23\% \\ \hline
+\end{tabular}
+\end{table}
+
+
+First, we observed that there is a significant drop in attack performance simply by doubling the transformer depth. The drop in attack performance for our attack on all datasets is demonstrated in Table \ref{tab:d6_vs_d12_ours}, showing a significant drop under complex settings. At the same time, the change in performance for MMGIA \cite{MMGIA-ijcai2025-Lele} depicted in Table \ref{tab:d6_vs_d12_mmgia} is relatively lower. This highlights the varying effects of model complexity on GAN-based and GAN-free gradient inversion attacks. Notably, the performance loss on LPIPS metrics is much more informative for GAN-based attacks compared to GAN-free attacks when model complexity is increased. Also, the relatively higher drop in LPIPS scores for the CIFAR-100 dataset compared to the other semantically richer datasets suggests the vulnerabilities such data carry is significant.
+
+
+% Please add the following required packages to your document preamble:
+% \usepackage{multirow}
+\begin{table}[h]
+\caption{Performance comparison of the GAN-free attack MMGIA \cite{MMGIA-ijcai2025-Lele} under complex settings of FedCola}
+\label{tab:d6_vs_d12_mmgia} 
+\begin{tabular}{c|c|l|l|l|l}
+\hline
+\multicolumn{1}{l|}{\textbf{Depth}} & \multicolumn{1}{l|}{\textbf{Dataset}} & \textbf{PSNR$\uparrow$} & \textbf{SSIM$\uparrow$} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (Alex)\end{tabular}} \\ \hline
+\textbf{6} & \multirow{3}{*}{CIFAR} & 8.1865 & 0.0093 & 0.9297 & 1.3406 \\ \cline{1-1} \cline{3-6} 
+\textbf{12} &  & 8.1210 & 0.0106 & 0.9344 & 1.3596 \\ \cline{1-1} \cline{3-6} 
+\textbf{Change} &  & -0.80\% & 14.86\% & -0.50\% & -1.42\% \\ \hline
+\textbf{6} & \multirow{3}{*}{COCO} & 9.3348 & 0.0042 & 0.8600 & 1.2288 \\ \cline{1-1} \cline{3-6} 
+\textbf{12} &  & 9.6012 & 0.0062 & 0.8472 & 1.1760 \\ \cline{1-1} \cline{3-6} 
+\textbf{Change} &  & 2.85\% & 48.37\% & 1.49\% & 4.29\% \\ \hline
+\textbf{6} & \multirow{3}{*}{Flickr} & 10.1294 & 0.0084 & 0.8243 & 1.0743 \\ \cline{1-1} \cline{3-6} 
+\textbf{12} &  & 9.2079 & 0.0065 & 0.8335 & 1.1068 \\ \cline{1-1} \cline{3-6} 
+\textbf{Change} &  & -9.10\% & -22.59\% & -1.12\% & -3.03\% \\ \hline
+\end{tabular}
+\end{table}
+
+
+% explain the complexity increase by additional depth: practical for attack vs real complex settings
+% Compare the perf desc between d6 vs d12 
+% - add tables
+% Add that the effects of the aforementioned discoveries  hold for the changes
+
+
+In Table \ref{tab:d6_vs_d12_gifd_methods}, we compare the different approaches used to improve GIFD \cite{GIFD-Hao-2023} baseline. Despite the performance differences, our attack sustains its semantic reconstruction improvements. 
+
+\begin{table}[]
+\caption{Performance comparison of GAN-based attacks under different model complexities}
+\label{tab:d6_vs_d12_gifd_methods} 
+\centering
+\begin{tabular}{@{}c|l|ll|ll@{}}
+\hline
+\multirow{2}{*}{\textbf{Dataset}} & \multicolumn{1}{c|}{\multirow{2}{*}{\textbf{Method}}} & \multicolumn{2}{c|}{\textbf{FedCola-d6}} & \multicolumn{2}{c}{\textbf{FedCola-d12}} \\ \cline{3-6} 
+ & \multicolumn{1}{c|}{} & \multicolumn{1}{l|}{\textbf{\begin{tabular}[c]{@{}l@{}}LPIPS$\downarrow$\\      (VGG)\end{tabular}}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS$\downarrow$\\      (Alex)\end{tabular}} & \multicolumn{1}{l|}{\textbf{\begin{tabular}[c]{@{}l@{}}LPIPS$\downarrow$\\      (VGG)\end{tabular}}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS$\downarrow$\\      (Alex)\end{tabular}} \\ \hline
+\multirow{3}{*}{\textbf{CIFAR}} & GIFD   \cite{GIFD-Hao-2023} & \multicolumn{1}{l|}{0.4891} & 0.3826 & \multicolumn{1}{l|}{0.7835} & 0.8096 \\ \cline{2-6} 
+ & GIFD+MMGIA\cite{MMGIA-ijcai2025-Lele} & \multicolumn{1}{l|}{0.4894} & 0.3872 & \multicolumn{1}{l|}{0.7393} & 0.7545 \\ \cline{2-6} 
+ & CXGIA (Proposed) & \multicolumn{1}{l|}{\textbf{0.4837}} & \textbf{0.3668} & \multicolumn{1}{l|}{\textbf{0.7284}} & \textbf{0.7443} \\ \hline
+\multirow{3}{*}{\textbf{COCO}} & GIFD   \cite{GIFD-Hao-2023} & \multicolumn{1}{l|}{0.5754} & 0.4770 & \multicolumn{1}{l|}{0.7489} & \textbf{0.6613} \\ \cline{2-6} 
+ & GIFD+MMGIA\cite{MMGIA-ijcai2025-Lele} & \multicolumn{1}{l|}{0.5729} & 0.4645 & \multicolumn{1}{l|}{0.7549} & 0.7078 \\ \cline{2-6} 
+ & CXGIA (Proposed) & \multicolumn{1}{l|}{\textbf{0.5521}} & \textbf{0.4458} & \multicolumn{1}{l|}{\textbf{0.7269}} & 0.6838 \\ \hline
+\multirow{3}{*}{\textbf{Flickr}} & GIFD   \cite{GIFD-Hao-2023} & \multicolumn{1}{l|}{0.5621} & 0.4443 & \multicolumn{1}{l|}{0.7486} & 0.6969 \\ \cline{2-6} 
+ & GIFD+MMGIA\cite{MMGIA-ijcai2025-Lele} & \multicolumn{1}{l|}{0.5690} & 0.4537 & \multicolumn{1}{l|}{0.7403} & 0.6754 \\ \cline{2-6} 
+ & CXGIA (Proposed) & \multicolumn{1}{l|}{\textbf{0.5556}} & \textbf{0.4322} & \multicolumn{1}{l|}{\textbf{0.7395}} & \textbf{0.6572} \\ \hline
+\end{tabular}
+\end{table}
+
+% \begin{table*}[]
+% \caption{Performance Comparison with the baselines of GAN-free and GAN-based gradient inversion attack methods on the complex FedCola-d12 \cite{Guangyu-2024-FedCola} architecture}
+% \label{tab:mm_table_d12} 
+% \centering
+% \begin{tabular}{|c|l|l|l|l|l|}
+% \hline
+% \textbf{Dataset} & \textbf{Method} & \multicolumn{1}{c|}{\textbf{PSNR$\uparrow$}} & \multicolumn{1}{c|}{\textbf{SSIM$\uparrow$}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (Alex)\end{tabular}} \\ \hline
+% \multirow{4}{*}{\textbf{CIFAR-100}} & IG   \cite{IG-Geiping-2020} & 8.0299 & 0.0090 & 0.9361 & 1.3643 \\ \cline{2-6} 
+%  & GIFD \cite{GIFD-Hao-2023} & 8.4302 & 0.0673 & 0.7835 & 0.8096 \\ \cline{2-6} 
+%  & IG + CLIP (MMGIA \cite{MMGIA-ijcai2025-Lele}) & 8.1210 & 0.0106 & 0.9344 & 1.3596 \\ \cline{2-6} 
+%  & GIFD + CLIP with CWSF and DCBA (Ours) & \textbf{9.9845} & \textbf{0.0842} & \textbf{0.7284} & \textbf{0.7443} \\ \hline
+% \multirow{4}{*}{\textbf{COCO}} & IG   \cite{IG-Geiping-2020} & 9.4178 & 0.0054 & 0.8490 & 1.1842 \\ \cline{2-6} 
+%  & GIFD \cite{GIFD-Hao-2023} & 15.1537 & 0.0293 & 0.7489 & \textbf{0.6613} \\ \cline{2-6} 
+%  & IG + CLIP (MMGIA \cite{MMGIA-ijcai2025-Lele}) & 9.6012 & 0.0062 & 0.8472 & 1.1760 \\ \cline{2-6} 
+%  & GIFD + CLIP with CWSF and DCBA (Ours) & \textbf{15.2233} & \textbf{0.0360} & \textbf{0.7269} & 0.6838 \\ \hline
+% \multirow{4}{*}{\textbf{Flickr}} & IG   \cite{IG-Geiping-2020} & 9.1780 & 0.0067 & 0.8323 & 1.1121 \\ \cline{2-6} 
+%  & GIFD \cite{GIFD-Hao-2023} & 13.2953 & 0.0434 & 0.7486 & 0.6969 \\ \cline{2-6} 
+%  & IG + CLIP (MMGIA \cite{MMGIA-ijcai2025-Lele}) & 9.2079 & 0.0065 & 0.8335 & 1.1068 \\ \cline{2-6} 
+%  & GIFD + CLIP with CWSF and DCBA (Ours) & \textbf{13.9661} & \textbf{0.0567} & \textbf{0.7395} & \textbf{0.6572} \\ \hline
+% \end{tabular}
+% \end{table*}
+
+In summary, our experiments show that (1) gradient leakage is structurally driven and layer-dependent, (2) cross-modal priors amplify reconstruction quality, and (3) increasing model complexity reduces vulnerability for GAN-based attacks but not GAN-free methods. These findings collectively validate the design choices of our proposed approach.
+
+
+\section{Ablations}
+\label{sec:ablations}
+
+% Add correlation study?
+% grads vs sample embeddings?
+
+In this section, we study the effects of the key novelties introduced in the paper with ablations. Both introductions : DCBA and CWSF, are added to better utilise the best layers of the BigGAN\cite{biggan2018arXiv180911096B} image generator and its hierarchical layer structure. In summary, DCBA addresses the spatial allocation of optimisation, while CWSF addresses the temporal control of cross-modal priors.
+
+
+
+\subsection{Development of Dynamic Computational Budget Allocation (DCBA)}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\linewidth]{DCBA_sig5_L1L7L13.png}
+    \caption{The distribution of the total number of iterations when $l_p$ is set to 1, 7, 13}
+    \label{fig:dcba_iter}
+\end{figure}
+
+In the conventional GIFD \cite{GIFD-Hao-2023} a uniform number of iterations, fixed at 1000 per layer, is used to optimise the GAN for the given reconstruction. DCBA redistributes a fixed optimisation budget across generator layers to prioritise semantically dominant latent transformations over low-level feature refinement, without using additional compute. This is motivated by the hierarchical nature of BigGAN \cite{biggan2018arXiv180911096B}, where early and mid layers encode global semantics, while later layers focus on fine-grained details. In this section, we first study the effect of concentrating the number of iterations per layer at the start (Layer 1), mid (Layer 7) and end (Layer 13). The distribution for different $l_p$ choices with $\sigma=5$ is depicted in Fig. \ref{fig:dcba_iter}, and the results are presented in Table \ref{tab:d6_dcba_sig_5} and Table \ref{tab:d12_dcba_sig_5}. Afterwards, we observe the effect of bandwidth $\sigma$ against the conventional uniform distribution in Table \ref{tab:dcba_abl_d6} and Table \ref{tab:dcba_abl_d12}, which is tuned to achieve improved results.
+
+
+\begin{table}[h]
+\caption{FedCola-d6: Comparative study to identify the best layer to peak the number of iterations around with $l_p$ set to Layers $1, 7,13$ and $\sigma = 5$}
+\label{tab:d6_dcba_sig_5}
+\centering
+\begin{tabular}{c|l|l|l|l|l}
+\hline
+\textbf{Dataset} & \textbf{$l_p$} & \multicolumn{1}{c|}{\textbf{PSNR$\uparrow$}} & \multicolumn{1}{c|}{\textbf{SSIM$\uparrow$}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\ (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\ (Alex)\end{tabular}} \\ \hline
+\multirow{3}{*}{\textbf{CIFAR-100}} & L1 & 15.8292 & \textbf{0.3075} & \textbf{0.5023} & 0.4289 \\ \cline{2-6} 
+ & L7 & \textbf{15.8314} & 0.2984 & 0.5046 & \textbf{0.4098} \\ \cline{2-6} 
+ & L13 & 13.9068 & 0.2368 & 0.5550 & 0.4575 \\ \hline
+\multirow{3}{*}{\textbf{COCO}} & L1 & 20.1042 & 0.1423 & 0.5684 & 0.4656 \\ \cline{2-6} 
+ & L7 & \textbf{20.2397} & \textbf{0.1498} & \textbf{0.5671} & \textbf{0.4535} \\ \cline{2-6} 
+ & L13 & 19.6774 & 0.1238 & 0.5755 & 0.4662 \\ \hline
+\multirow{3}{*}{\textbf{Flickr30k}} & L1 & 18.5576 & 0.1974 & 0.5646 & 0.4465 \\ \cline{2-6} 
+ & L7 & \textbf{18.6638} & \textbf{0.2033} & \textbf{0.5567} & \textbf{0.4375} \\ \cline{2-6} 
+ & L13 & 18.5704 & 0.1947 & 0.5653 & 0.4569 \\ \hline
+\end{tabular}
+\end{table}
+
+In order to identify the best layers to peak the iterations around, we ran the experiments for $l_p$ values $1,7,13$ with the bandwidth $\sigma=5$ as depicted in Table \ref{tab:d6_dcba_sig_5} for FedCola-d6. After observing the results, we can infer that more feature-wise diverse datasets such as COCO and Flickr30k, benefit more from the middle layer. This observation is consistent for FedCola-d12 as seen in Table \ref{tab:d12_dcba_sig_5}. Contrastingly, the semantically simpler CIFAR-100 dataset does not show consistent performance gains for FedCola-d6 under DCBA while it relies more on the latter layers for the FedCola-d12 architecture. This notable difference highlights the varying utility of GAN layers and the need to utilise them efficiently for reconstruction.  Therefore, we chose layer 7 as $l_p$  for the COCO and Flickr30k datasets and layer 13 for CIFAR-100. For instance, Fig. \ref{fig:dcba_cifar} depicts the reconstruction for the FedCola-d12 architecture under different choices of peak layer $l_p$ against the ground truth and uniform iteration distribution, where $l_p = 13$ yields the most accurate reconstruction. 
+
+\begin{table}[h]
+\caption{FedCola-d12: Comparative study to identify the best layer to peak the number of iterations around with $l_p$ set to Layers $1, 7,13$ and $\sigma = 5$}
+\label{tab:d12_dcba_sig_5}
+\centering
+\begin{tabular}{c|l|l|l|l|l}
+\hline
+\textbf{Dataset} & \textbf{$l_p$} & \multicolumn{1}{c|}{\textbf{PSNR$\uparrow$}} & \multicolumn{1}{c|}{\textbf{SSIM$\uparrow$}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (Alex)\end{tabular}} \\ \hline
+\multirow{3}{*}{\textbf{CIFAR-100}} & L1 & 9.3960 & \textbf{0.1013} & 0.7900 & 0.7757 \\ \cline{2-6} 
+ & L7 & 8.9545 & 0.0641 & 0.7564 & 0.7617 \\ \cline{2-6} 
+ & L13 & \textbf{9.9845} & 0.0842 & \textbf{0.7284} & \textbf{0.7443} \\ \hline
+\multirow{3}{*}{\textbf{COCO}} & L1 & 13.4838 & 0.0332 & 0.7308 & 0.6918 \\ \cline{2-6} 
+ & L7 & \textbf{15.2233} & \textbf{0.0360} & 0.7269 & 0.6838 \\ \cline{2-6} 
+ & L13 & 14.2646 & 0.0302 & \textbf{0.7257} & \textbf{0.6803} \\ \hline
+\multirow{3}{*}{\textbf{Flickr30k}} & L1 & 12.8853 & 0.0377 & 0.7285 & 0.6785 \\ \cline{2-6} 
+ & L7 & \textbf{13.9661} & \textbf{0.0567} & 0.7395 & 0.6572 \\ \cline{2-6} 
+ & L13 & 13.0372 & 0.0524 & \textbf{0.7245} & \textbf{0.6457} \\ \hline
+\end{tabular}
+\end{table}
+
+
+
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.95\linewidth]{CIFAR-DCBA-GRID.png}
+    \caption{FedCola-d12: A comparison of a sample from the CIFAR-100 dataset when $l_p$ is set to 1, 7, 13 against the ground truth and uniform iteration distribution under FedCola-d12 model}
+    \label{fig:dcba_cifar}
+\end{figure}
+
+% Choices larger than 7 for $\sigma$ are closer to uniform distribution; therefore, they have not been considered for the experiments.
+
+
+
+After the peak layer $l_p$ that gives the best results is identified, the bandwidth needs to be tuned further to achieve better results compared to the uniform approach. The comparison of $\sigma \in \{3,5,7\}$ values with $l_p=7$ on COCO and Flickr30k and with $l_p=13$ on CIFAR-100 is presented in Table \ref{tab:dcba_abl_d6} for FedCola-d6 and Table \ref{tab:dcba_abl_d12} for FedCola-d12. 
+
+Since CIFAR-100 does not exhibit consistent gains under DCBA in the FedCola-d6 setting, we exclude it from subsequent bandwidth tuning experiments for this architecture. CIFAR-100 images are low-resolution and lack strong global semantic structure, making reconstruction more dependent on fine-grained feature synthesis rather than high-level semantic alignment. This explains the reduced benefit of mid-layer prioritisation and the relative importance of deeper generator layers.
+
+Smaller bandwidths ($\sigma=3$) enforce sharper concentration of optimisation around the peak layer, whereas larger values ($\sigma=7$) approximate uniform allocation. The results indicate that moderate concentration ($\sigma=5$) generally provides a favourable trade-off between semantic alignment and feature refinement.
+Overall, DCBA demonstrates that optimisation efficiency in gradient inversion is not uniform across generator layers, and that aligning computational allocation with the semantic hierarchy of the generator improves reconstruction quality.
+
+\begin{table}[h]
+\caption{FedCola-d6: The comparison of the choice of Bandwidth $\sigma$ set to $5, 7$ against the conventional uniform no of iterations}
+\label{tab:dcba_abl_d6}
+\centering
+\begin{tabular}{c|l|l|l|l|l}
+\hline
+\textbf{Dataset} & \textbf{Bandwidth} & \multicolumn{1}{c|}{\textbf{PSNR$\uparrow$}} & \multicolumn{1}{c|}{\textbf{SSIM$\uparrow$}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\ (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\ (Alex)\end{tabular}} \\ \hline
+\multirow{3}{*}{\textbf{COCO}} & L7 $\sigma = 3$ & 20.2447 & 0.1528 & 0.5586 & 0.4544 \\ \cline{2-6} 
+ & L7 $\sigma =   5$ & 20.2397 & 0.1498 & 0.5671 & 0.4535 \\ \cline{2-6} 
+ & L7 $\sigma =   7$ & \textbf{20.2741} & \textbf{0.1550} & \textbf{0.5522} & \textbf{0.4458} \\ \hline
+\multirow{3}{*}{\textbf{Flickr30k}} & L7 $\sigma = 3$ & \textbf{18.7379} & 0.1998 & \textbf{0.5556} & \textbf{0.4322} \\ \cline{2-6} 
+ & L7 $\sigma =   5$ & 18.6638 & \textbf{0.2033} & 0.5567 & 0.4375 \\ \cline{2-6} 
+ & L7 $\sigma =   7$ & 18.4271 & 0.1922 & 0.5663 & 0.4472 \\ \hline
+\end{tabular}
+\end{table}
+
+
+\begin{table}[h]
+\caption{FedCola-d12: The comparison of the choice of Bandwidth $\sigma$ set to $5, 7$ against the conventional uniform no of iterations}
+\label{tab:dcba_abl_d12}
+\centering
+\begin{tabular}{c|l|l|l|l|l}
+\hline
+\textbf{Dataset} & \textbf{Bandwidth} & \multicolumn{1}{c|}{\textbf{PSNR$\uparrow$}} & \multicolumn{1}{c|}{\textbf{SSIM$\uparrow$}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (Alex)\end{tabular}} \\ \hline
+\multirow{3}{*}{\textbf{CIFAR-100}} & L13 $\sigma = 3$ & 9.2704 & 0.0590 & 0.7797 & 0.8000 \\ \cline{2-6} 
+ & L13 $\sigma = 5$ & \textbf{9.9845} & \textbf{0.0842} & \textbf{0.7284} & \textbf{0.7443} \\ \cline{2-6} 
+ & L13 $\sigma = 7$ & 7.9186 & 0.0615 & 0.7575 & 0.8033 \\ \hline
+\multirow{3}{*}{\textbf{COCO}} & L7 $\sigma = 3$ & 14.8626 & 0.0291 & 0.7316 & 0.6717 \\ \cline{2-6} 
+ & L7 $\sigma = 5$ & \textbf{15.2233} & \textbf{0.0360} & \textbf{0.7269} & 0.6838 \\ \cline{2-6} 
+ & L7 $\sigma = 7$ & 14.2325 & 0.0326 & 0.7326 & \textbf{0.6648} \\ \hline
+\multirow{3}{*}{\textbf{Flickr30k}} & L7 $\sigma = 3$ & 13.5478 & 0.0558 & 0.7295 & \textbf{0.6537} \\ \cline{2-6} 
+ & L7 $\sigma = 5$ & \textbf{13.9661} & \textbf{0.0567} & 0.7395 & 0.6572 \\ \cline{2-6} 
+ & L7 $\sigma = 7$ & 11.9326 & 0.0422 & \textbf{0.7263} & 0.6609 \\ \hline
+\end{tabular}
+\end{table}
+
+
+
+\subsection{The evolution of cross-modal prior usage with Confidence Weighted Scheduling and Fusion (CWSF)}
+
+While cross-modal priors are crucial for early semantic alignment, their continued influence can hinder fine-grained reconstruction. Therefore, we introduce a confidence-driven scheduling mechanism that progressively reduces their contribution once sufficient semantic convergence is achieved.
+In the baseline MMGIA\cite{MMGIA-ijcai2025-Lele} implementation, the quality weighted fusion mechanism does not diminish the use of cross-modal priors. This is vital for our intuition to better utilise the semantically rich early layers of BigGAN with GIFD \cite{GIFD-Hao-2023}. Once the image generator has successfully leveraged the cross-modal information to achieve a semantically accurate reconstruction, the influence of the cross-modal layer should be gradually reduced. Additionally, due to the instability of the quality parameter, a cosine-based confidence weighting is employed. A confidence based scheduling function is added to decay the effect of CLIP\cite{Radford2021LearningTV-CLIP} after reasonable semantic convergence is achieved, signalled by the intrinsic confidence. We compare across the addition of these implementations to observe the performance improvement on the baseline GAN-based attack GIFD \cite{GIFD-Hao-2023} in the multimodal context, as depicted in Table \ref{tab:fusion_additions}. While adding fusion does not guarantee an improvement in attack performance, the introduction of the scheduling function has consistently stabilised the semantically consistent reconstructions across all three datasets. 
+
+
+\begin{table}[h]
+\caption{FedCola-d6 : The evolution of the GIFD \cite{GIFD-Hao-2023} attack with scheduling and fusion}
+\label{tab:fusion_additions}
+\centering
+\begin{tabular}{c|l|l|l}
+\hline
+\multicolumn{1}{l|}{\textbf{Dataset}} & \textbf{Method} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (Alex)\end{tabular}} \\ \hline
+\multirow{4}{*}{\textbf{CIFAR-100}} & GIFD (Baseline) & 0.4891 & 0.3826 \\ \cline{2-4} 
+ & CLIP with quality parameter    \cite{MMGIA-ijcai2025-Lele} & 0.4894 & 0.3872 \\ \cline{2-4} 
+ & CLIP with CWF (No Scheduling) & 0.5153 & 0.4101 \\ \cline{2-4} 
+ & CLIP with CWSF & \textbf{0.4837} & \textbf{0.3668} \\ \hline
+\multirow{4}{*}{\textbf{COCO}} & GIFD (Baseline) & 0.5754 & 0.4770 \\ \cline{2-4} 
+ & CLIP with quality parameter    \cite{MMGIA-ijcai2025-Lele} & 0.5729 & 0.4645 \\ \cline{2-4} 
+ & CLIP with CWF (No Scheduling) & 0.5664 & 0.4629 \\ \cline{2-4} 
+ & CLIP with CWSF & \textbf{0.5629} & \textbf{0.4555} \\ \hline
+\multirow{4}{*}{\textbf{Flickr}} & GIFD (Baseline) & 0.5621 & 0.4443 \\ \cline{2-4} 
+ & CLIP with quality parameter    \cite{MMGIA-ijcai2025-Lele} & 0.5690 & 0.4537 \\ \cline{2-4} 
+ & CLIP with CWF (No Scheduling) & 0.5721 & 0.4584 \\ \cline{2-4} 
+ & CLIP with CWSF & \textbf{0.5598} & \textbf{0.4434} \\ \hline
+\end{tabular}
+\end{table}
+
+
+% \begin{table*}[h]
+% \caption{FedCola-d12 : The evolution of the attack with CWSF and DCBA on basic GIFD\cite{GIFD-Hao-2023} attack}
+% \label{tab:cwsf_additions}
+% \centering
+% \begin{tabular}{|c|l|l|l|l|l|}
+% \hline
+% \textbf{Dataset} & \textbf{Method} & \multicolumn{1}{c|}{\textbf{PSNR$\uparrow$}} & \multicolumn{1}{c|}{\textbf{SSIM$\uparrow$}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (VGG)\end{tabular}} & \textbf{\begin{tabular}[c]{@{}l@{}}LPIPS   $\downarrow$\\      (Alex)\end{tabular}} \\ \hline
+% \multirow{3}{*}{\textbf{CIFAR-100}} & GIFD   \cite{GIFD-Hao-2023} & 8.4302 & 0.0673 & 0.7835 & 0.8096 \\ \cline{2-6} 
+%  & GIFD + CLIP fused with quality parameter  \cite{MMGIA-ijcai2025-Lele} & 9.9635 & \textbf{0.0917} & 0.7393 & 0.7545 \\ \cline{2-6} 
+%  & GIFD + CLIP with CWSF and DCBA (Proposed) & \textbf{9.9845} & 0.0842 & \textbf{0.7284} & \textbf{0.7443} \\ \hline
+% \multirow{3}{*}{\textbf{COCO}} & GIFD   \cite{GIFD-Hao-2023} & 15.1537 & 0.0293 & 0.7489 & \textbf{0.6613} \\ \cline{2-6} 
+%  & GIFD + CLIP fused with quality parameter  \cite{MMGIA-ijcai2025-Lele} & 13.6409 & 0.0314 & 0.7549 & 0.7078 \\ \cline{2-6} 
+%  & GIFD + CLIP with CWSF and DCBA (Proposed) & \textbf{15.2233} & \textbf{0.0360} & \textbf{0.7269} & 0.6838 \\ \hline
+% \multirow{3}{*}{\textbf{Flickr}} & GIFD   \cite{GIFD-Hao-2023} & 13.2953 & 0.0434 & 0.7486 & 0.6969 \\ \cline{2-6} 
+%  & GIFD + CLIP fused with quality parameter  \cite{MMGIA-ijcai2025-Lele} & 12.7688 & \textbf{0.0594} & 0.7403 & 0.6754 \\ \cline{2-6} 
+%  & GIFD + CLIP with CWSF and DCBA (Proposed) & \textbf{13.9661} & 0.0567 & \textbf{0.7395} & \textbf{0.6572} \\ \hline
+% \end{tabular}
+% \end{table*}
+
+
+% % gifd only
+% \begin{itemize}
+%     \item Regular GIFD
+%     \item Q param weight
+%     \item Conf. weight
+%     \item Conf. weight + schedule
+% \end{itemize}
+
+
+% \subsection{[Pending] Effect of Class Conditional optimisation}
+
+% \begin{itemize}
+%     \item With, w/o 
+%     \item GIFD base, ours
+% \end{itemize}
+
+% check gifds paper
+
+
+
+% \subsection{[Pending] More/Less Challenging FL settings}
+% % Resnet
+% % depth?
+% % Pretrained vs rand init embeddings (Patch/resnet both)
+
+% Our approach persists through both situations resnet and patch embed
+
+% add with and without pos embeddings
+
+
+
+\section{Discussion}
+\label{sec:discussion}
+
+In this section, we discuss the intrinsic and extrinsic leakage pathways and the possible defence aspects of multimodal gradient inversion. 
+
+
+\subsection{Intrinsic leakage}
+% unimodal vs multimodal
+% Unrelated Sample study
+
+
+% Studies the information leakage from one modality to the \textbf{gradient} other modality. 
+
+From the results discussed in Section \ref{sec:exp}, it is apparent that the gradients corresponding to the target modality of the attack are more useful for the gradient inversion process than using the total gradient. However, we highlight the importance of conducting an architectural pre-study to identify the best subset of gradients for reconstructing each modality. 
+
+The unrelated modality pairs yield the same level of reconstruction, indicating that the attack does not rely on semantic alignment between modalities. Instead, the reconstruction is driven largely by structurally induced information encoded in the gradients. 
+
+This demonstrates that intrinsic leakage in multimodal FL is fundamentally architecture-driven rather than data-driven. While the intrinsic leakage study inspired MSGI, the lack of cross-modal information leverage via gradients encouraged the use of external priors.
+
+
+\subsection{Extrinsic leakage}
+
+% use of CLIP+GAN (clip-glass analogous)
+% Any other method? CLIP like cross-modal latent
+
+The mutual information between the modality pairs is inherently defined by the data. The intrinsic leakage study shows that the mutual information cannot be leveraged with a plain gradient matching objective. This notion inspired the use of latent priors to leverage the mutual information between the modalities to enhance the attack, similar to its use in other contexts such as image generation \cite{clip-glass-2021-Galatolo}.
+% refer tables
+The results indicate that by leveraging the cross-modal latent priors, along with other unimodal latent priors to limit the search space, it produces much better reconstruction compared to other multimodal approaches as well as their unimodal counterparts. 
+
+
+This highlights a key distinction: while intrinsic leakage is structurally induced, effective exploitation of cross-modal relationships requires explicit prior guidance.
+
+\subsection{Defense}
+
+When considering the defences specifically against multimodal DRA, it is important to highlight the significance of concealing the relationship between the modalities used in training. Especially when the modalities are correlated or descriptive of each other, a cross-modal prior unifying the latent space of these two models could be used to gain an advantage in the attack. Concealing this relationship would hinder the attacker’s ability to approximate the shared cross-modal latent prior to use for the attack; however, it may not be practically possible at all times. Since the attack is analogous to other gradient inversion attacks, standard defences \cite{Censor-ndss-2025-Zhang,soteria-2021-jingwei-sun, aji-heafield-2017-sparse,geyer2018differentially-private-FL} can be employed to protect the private data of the client.
+
+In addition to that, a general observation can be made on the effect of model complexity on FL DRA. Increasing model complexity can act as a natural defence against data reconstruction attacks. However, the attacker could work smartly to find an effective subset of the gradient. More parameters may encode more information, and modifying complexity may not always be available as a security trade-off for constrained systems (eg: IoT).
+
+Since the attack is conducted passively in an honest-but-curious setting, there is no way to detect the presence of an attacker. At the same time, the attack does not affect model utility, and the server-side resource consumption is negligible since the attack can be run offline with stored gradients. Given this nature of gradient inversion attacks, it is essential that appropriate counter-measures are developed to make FL secure.
+
+
+
+% Defence + deep cross-modal studies
+
+% Observations : 
+
+% \begin{itemize}
+%     \item Text client is stable at sequence length 10 but unstable at 20
+%     \item Text client is unstable as the network gets trained (even for 1000 training data)
+%     \item Multimodal client successfully reconstructs the text data for higher sequence lengths
+%     \item Multimodal client successfully reconstructs the text data for trained networks 
+%     \item Multimodal client better reconstructs each modality when relevant modality layer gradients are used.
+%     \item Better reconstruction is still there for unrelated pairs which indicates structural leakage (not intrinsic alignment)
+%     \item The nullified requirement for hybrid optimisation for text recon
+%     % CLIP related observation
+%     % SPLIT
+%     \item Modality specific gradient isolation: greate for text. For image??
+%     \item With CLIP+GIFD the reconstruction is much higher
+%     \item even more than clip + geiping 
+% \end{itemize}
+
+
+\section{Conclusions}
+\label{sec:conclusion}
+
+In this work, we demonstrated that multimodal federated learning amplified vulnerability to gradient inversion attacks due to the newly exposed cross-modal attack surface. Primarily, we formalised the vulnerabilities in gradient inversion under two aspects: 1) structurally induced intrinsic leakage and 2) externally induced extrinsic leakage. We demonstrated the importance of MSGI as a pre-study for better leveraging intrinsic leakage for reconstruction. By utilising cross-modal priors in conjunction with unimodal latent priors to constrain the search space, we improved the performance of state-of-the-art gradient inversion attacks in both multimodal FL and unimodal attack adaptations. Particularly, we found adaptive scheduling to be valuable for stabilising cross-modal regularisation. Furthermore, we improved the existing unimodal GAN-based SOTA attack for better resource utilisation with DCBA. We further discussed limiting exposure of cross-modal relationships as a potential defence direction, although practical deployment remained challenging. The current improvements are limited to a single sample, selected samples from three datasets, and an untrained FedCola architecture. Different architectural choices, models, modalities, and datasets may introduce diverse privacy threats in multimodal FL, similar to unimodal FL attack variations \cite{ViT-2020-Dosovitskiy,GradViT-Ali-2022,LAMP-Mislav-2022,FILM-SamyakGupta-2022}. Therefore, it is imperative that multimodal FL gradient inversion be studied in greater depth, with bespoke improvements, and that applicable defences be developed to ensure data privacy.
+
+  
+\input{related_work}
+
+
+\section*{Acknowledgement}
+% RACE HUB?
+% ARC-LP
+This work was supported by the Australian Research Council (ARC) under the ARC Linkage Project scheme (LP230100276).
+
+The authors acknowledge the use of AI-assisted tools during the development of this work. Claude (Anthropic) was used to assist with code generation and implementation support, and Gemini (Google) and ChatGPT (OpenAI) was used for general manuscript review and proofreading suggestions. All scientific content, experimental design, analysis, and conclusions were developed, verified, and finalised by the authors.
+% \begin{thebibliography}{1}
+
+\bibliographystyle{IEEEtranN}
+\bibliography{references}
+
+% \end{thebibliography}
+
+
+% % ===
+% \section{For Appendix?}
+
+% \textbf{MM vs Uni modal diff?}
+
+% % ==
+% \textbf{Defense and Counter Defense?}
+% performance under defenses? 
+% similar or weak compared to unimodal?
+
+% counter defense? stronger?
+
+% Cosine loss vs classification loss for text
+
+
+% \textbf{Trained Vs Untrained Networks}
+% note text recon consistency in main paper content if in appendix for improved multimodal vulnerability 
+
+% Patch size var
+
+% Frozen embed , random init embed
+
+% Different fedcola depths (model variants)
+
+
+% SIDE note : check the L-align(loss) in IMG+TXT client (does it cause to share the latent space) (if the shared latent space become rich overtime -> attack should get better. but less gradient magnitude will reduce attack. but geiping takes direction only so less/no impact)
+
+
+% L-align loss? for embeddings? in trained network?
+
+% % note: take into account the number of model parameters?
+
+
+% \textbf{Arch hardening}
+% Frozen embeddings
+
+% Dropout?
+
+
+% \textbf{Batch Size}
+
+
+% \newpage
+
+% \section{Biography Section}
+% If you have an EPS/PDF photo (graphicx package needed), extra braces are
+%  needed around the contents of the optional argument to biography to prevent
+%  the LaTeX parser from getting confused when it sees the complicated
+%  $\backslash${\tt{includegraphics}} command within an optional argument. (You can create
+%  your own custom macro containing the $\backslash${\tt{includegraphics}} command to make things
+%  simpler here.)
+ 
+% \vspace{11pt}
+
+% \bf{If you include a photo:}\vspace{-33pt}
+% \begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{fig1}}]{Michael Shell}
+% Use $\backslash${\tt{begin\{IEEEbiography\}}} and then for the 1st argument use $\backslash${\tt{includegraphics}} to declare and link the author photo.
+% Use the author name as the 3rd argument followed by the biography text.
+% \end{IEEEbiography}
+
+% \vspace{11pt}
+
+% \bf{If you will not include a photo:}\vspace{-33pt}
+% \begin{IEEEbiographynophoto}{John Doe}
+% Use $\backslash${\tt{begin\{IEEEbiographynophoto\}}} and the author name as the argument followed by the biography text.
+% \end{IEEEbiographynophoto}
+
+
+
+
+% \vfill
+
+\end{document}
+
+
