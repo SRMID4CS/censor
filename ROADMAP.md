@@ -90,20 +90,36 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   weights, RNG digests, true gradients, inits, every loss value, results, CSVs and PNGs; G10 still records
   the B18 `UnboundLocalError`. Tests: 24 passed.
 
+- **Phase-1 step 4 done (2026-11-26) — geometry read from the artifacts + preflight gates.**
+  `src/models/resolve.py`: `resolve_txt_shape` (dummy caption = `(seq_len, model.embed_dim)`, checked against
+  the victim's text position table) and `resolve_patch_size` (from the ViT patch embedding) replace the
+  dataset-name `(10|20, 384)` rule and the `--model_name` substring rule. Each returns the victim's value when
+  it equals the legacy rule (every golden run, every paper config) and otherwise keeps the legacy value with a
+  WARNING naming B24 / B08 — switching to the inferred value is the Phase-2 fix. `src/attack/gates.py`:
+  `batch-size-1` (B22), `subset-non-empty`, `generator-geometry` (BigGAN z_dim 128 / 1000 classes / 13 layers
+  vs the values hardcoded in the reconstructor; per-layer GIFD lists one entry per searched layer),
+  `victim-input-size`. Each prints `[gate] <claim> PASSED — <evidence>` into `main.log`; all pass on every
+  committed config (all have `num_images: 1` and 13-entry BigGAN lists). Gates and resolvers are pure reads.
+  **Proof: `golden: 10/10 identical` via the legacy shims (`golden_step4_legacy/`) and `10/10` via
+  `run_attack.py` (`golden_step4_hydra/`).** Tests: 44 passed (T3 resolvers, T4 gates added). G8 (full-ResNet)
+  logs the expected B08 warning: the patch prior still uses the name-rule value 8 on a victim without patches.
+
 ### In progress
-- Phase-1 step 4: resolvers + preflight gates.
+- Phase-1 step 5: additive run records.
 
 ### Next tasks (ordered)
-1. Step 4: resolvers in the run loop — text dummy shape from `(seq_len, model.embed_dim)`, patch size from
-   the ViT patch embed (legacy substring value kept for ResNet victims, with a WARNING; B08 stays open),
-   BigGAN `z_dim` / classes / layer count from the generator — each asserted equal to today's hardcoded value;
-   gates: text length = position table, non-empty MSGI subsets, batch size 1 → IDENTICAL.
-2. Step 5: additive run records (resolved config snapshot, `runtime_report.json`, `target_selection.json`).
-3. Step 6 (P1-D2): split the paper-path parts of `reconstruction_algorithms.py` into `src/attack/*`, one
-   module per change, verbatim moves → IDENTICAL each.
+1. Step 5: additive run records (resolved config snapshot, `runtime_report.json` written in `finally`,
+   `target_selection.json` with the attacked ids in order) — new files only; verifier must stay IDENTICAL.
+2. Step 6 (P1-D2): split the paper-path parts of `reconstruction_algorithms.py` into `src/attack/*`, one
+   module per change, verbatim moves → IDENTICAL each; move the BigGAN 128 / 1000 literals behind the
+   generator config there (the step-4 gate already proves they agree).
+3. Step 7: migrate values out of the legacy floor into clean `model/`, `targets/`, `attack/` groups (T2 must
+   keep passing), then the paper presets (`experiment=cxgia_cifar_d6`, …) for EXPERIMENTS.md.
 
 ### Commands that work now
-- `python -m pytest tests -q` → 24 passed (golden tooling 6, DCBA 2, adapter equality 10, validate 6).
+- `python -m pytest tests -q` → 44 passed (golden tooling 6, DCBA 2, adapter equality 10, validate 6,
+  resolvers/gates 20).
+- `grep -h '\[gate\]\|\[resolve\]' <run_dir>/main.log` → one line per gate / resolved value for that run.
 - `python scripts/run_attack.py experiment=golden_G1 +override.output_dir=/tmp/x` → runs G1 through the
   Hydra entry; `python run_joint_mm_rec.py --config <yml> <flags>` → unchanged legacy CLI via the shim.
 - `python scripts/capture_golden.py --out <dir> --via run_attack` → captures the golden set through the Hydra
@@ -130,7 +146,7 @@ Detail and evidence for every row: `docs/PHASE0_SURVEY.md` §8. Status: `open` =
 | B05 | M | GAN-free joint: both optimisers own both modalities | `:2397-2398` | IG / MMGIA rows | owner |
 | B06 | M | `img_lr` dead in GAN path (lr from `lr_io` schedule) | `:2085,2107-2109` | reporting | open |
 | B07 | M | DCBA text budget uses `index*steps`, not cumulative | `:2041,2138,…` | runs with txt budget < Σsteps | open |
-| B08 | M | patch size by name substring; resnet18 → 8 | `run_joint_mm_rec.py:193-201` | ResNet runs | open |
+| B08 | M | patch size by name substring; resnet18 → 8 | `run_joint_mm_rec.py:193-201` (now `src/models/resolve.py`) | ResNet runs | open — Phase-1 resolver reads ViT patch size; ResNet keeps legacy value + WARNING |
 | B09 | L | confidence ε differs from paper | `:1832-1867` | doc | open |
 | B10 | M | schedule mode silently falls back to average | `:1624-1638` | CWSF | open |
 | B11 | M | word-embedding gradient unmatched by dummy; `C_txt` < 1 always | probe V5 | CWSF, MSGI text | owner |
@@ -144,9 +160,9 @@ Detail and evidence for every row: `docs/PHASE0_SURVEY.md` §8. Status: `open` =
 | B19 | L | `FedAvgReconstructor` super() args wrong | `:2528` | legacy | open (untouched) |
 | B20 | L | StyleGAN2 paths broken | `:661-668,2234,2309` | legacy | open (untouched) |
 | B21 | L | `bn_stat` loop shadows `i` | `:1505` | latent | open |
-| B22 | L | `num_images>1` silently wrong in CLIP/ys paths | B22 sites | batch > 1 | open |
+| B22 | L | `num_images>1` silently wrong in CLIP/ys paths | B22 sites | batch > 1 | gated (`batch-size-1`, step 4); support for > 1 not built |
 | B23 | L | `torch.manual_seed(123)` at import of `defense.py` | `defense.py:23` | reproducibility | open |
-| B24 | M | `txt_shape` hardcoded `(10 or 20, 384)` | `run_joint_mm_rec.py:597-600` | new datasets/victims | Phase 1 (identical values) |
+| B24 | M | `txt_shape` hardcoded `(10 or 20, 384)` | `run_joint_mm_rec.py:597-600` (now `src/models/resolve.py`) | new datasets/victims | Phase 1 done: `(seq_len, embed_dim)` from the victim; on mismatch legacy kept + WARNING — make it a hard gate in Phase 2 |
 | B25 | L | `Bimagenet_io_mean` typo | `consts.py:39` | legacy | open (untouched) |
 | B26 | M | `num_classes = 25499` for every FedCola victim | `inversefed/nn/models.py:171` | unimodal client rows | open |
 | B27 | M | which result row is reported was undefined | `table_Metrics.csv` | tables | **decided: `Best_first_*`** |

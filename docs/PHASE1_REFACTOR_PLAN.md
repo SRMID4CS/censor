@@ -187,3 +187,15 @@ Ceiling rungs, unified metrics schema with `variant`, every ledger fix.
 
 T2 (config + argv identity) for all 10 golden runs; full captures `golden_step3_legacy/` (shims) and
 `golden_step3_hydra/` (`run_attack.py`) both verify `RESULT: IDENTICAL (10/10 runs)` against `golden/`.
+
+### 6.4 Step 4 (resolvers + gates)
+
+| Doc said (§1.4–1.5) | Shipped | Why |
+|---|---|---|
+| Resolvers "assert == legacy" | On equality the victim's value is used; on mismatch the **legacy value is kept** and a WARNING names B24/B08 (no raise) | Raising would change the behaviour of a currently running (silently wrong) config, which Phase 1 forbids; the hard gate is the Phase-2 fix |
+| BigGAN z-dim / classes / layer count resolved from the generator | Asserted by the `generator-geometry` gate against the literals in the reconstructor; the literals themselves move in step 6 (they live in `reconstruction_algorithms.py`) | Keeps step 4 out of the reconstructor; the gate proves the literals equal the artifact today |
+| `[gate] text-length` = seq_len vs position table | Folded into `resolve_txt_shape`: checks dummy shape = `(seq_len, embed_dim)` **and** position rows = seq_len | The position table is built from `seq_len`, so the meaningful mismatch is the legacy dummy shape |
+| BERT `[CLS]/[SEP]` ids from the tokenizer | Not done in step 4 | They live in `utils/text_utils.py`, called from inside the reconstructor; moves with step 6 |
+| Subset gate on all subset keys | Only the keys the run actually uses (`img_indices`/`txt_indices` for the joint reconstructor, `indices` otherwise) | An unused key with an empty selection is harmless and must not fail a valid run |
+
+Proof: `golden_step4_legacy/` and `golden_step4_hydra/` both `RESULT: IDENTICAL (10/10 runs)`.
