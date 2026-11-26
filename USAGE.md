@@ -23,9 +23,10 @@ bash run-joint-flickr-biggan.sh    # configs_joint_biggan_fedcola_flickr_mm_img_
 bash run-joint-cifar.sh  ;  bash run-joint-coco.sh  ;  bash run-joint-flickr.sh
 # 3. Unimodal image client (IG / GIFD)
 bash run-cifar100-img.sh ;  bash run-cifar100-gen-img.sh ;  bash run-mm-img.sh ;  bash run-mm-gen-img.sh
-# 4. Hydra entry (Phase 1) — same run loop as the wrappers; a run = one experiment preset + overrides
-python scripts/run_attack.py experiment=golden_G1 +override.output_dir=/tmp/g1    # a golden preset
-python scripts/run_attack.py experiment=golden_G1 paths=aws_g6 override.restarts=4 # change one knob
+# 4. Hydra entry — same run loop as the wrappers; a run = model= targets= attack= (+ paths=), see §1.1
+python scripts/run_attack.py model=fedcola_d6 targets=coco_mm attack=cxgia                 # the full method
+python scripts/run_attack.py paths=aws_g6 model=fedcola_d12 targets=cifar100_mm attack=gifd
+python scripts/run_attack.py experiment=golden_G1 +override.output_dir=/tmp/g1              # a golden preset
 # 5. Golden baseline (Phase 0/1 of the migration) — CPU, deterministic
 python scripts/make_synthetic_fixtures.py                 # COCO/Flickr layout fixtures (no real data)
 python scripts/capture_golden.py --out captures/phase1/<name>_legacy   # re-capture the golden set (tests/golden/golden_set.yaml)
@@ -34,9 +35,23 @@ python scripts/capture_golden.py --out captures/phase1/<name>_hydra --via run_at
 ```
 
 `run_joint_mm_rec.py` and `run_mm_rec.py` are thin shims over `src/pipeline/attack_run.py` (variants `joint`
-and `mm`); their CLI and YAML format are unchanged. In a Hydra config, `override.<key>` changes a flat key of
-the committed YAML named by `legacy_base`, `override.dcba: {mode: uniform|gaussian, total, peak_layer, sigma}`
-generates `steps`, and `_meta.cli.--<flag>` sets a FedCola flag.
+and `mm`); their CLI and YAML format are unchanged.
+
+### 1.1 Hydra groups (`configs/`, `scripts/run_attack.py`)
+
+| Group | Choices | Owns |
+|---|---|---|
+| `paths=` | `local_wsl`, `aws_g6` | `--data_path`, `output_dir`, `model_load_dir`, `data_path` (env `CENSOR_DATA_ROOT`, `CENSOR_OUTPUT_ROOT`) |
+| `model=` | `fedcola_d6`, `fedcola_d12`, `resnet18_full` | `--model_name`, `--pretrained` |
+| `targets=` | `cifar100_mm`, `coco_mm`, `flickr30k_mm`, `cifar100_img`, `coco_txt` | client type, dataset, attacked ids, `--seq_len`, client list, the paper's DCBA calibration (`targets.dcba`) |
+| `attack=` | `ig`, `ig_mmgia`, `gifd`, `gifd_mmgia`, `cwf`, `cwsf`, `cxgia`, `msgi` (paper methods); `base_*` (the committed floors) | method switches, budgets, regularisers, CLIP and GIFD blocks, seed, run-loop variant |
+| `experiment=` | `golden_G1`…`golden_G10`, `floor/<committed yaml stem>` | fixed reproducible runs |
+
+Each flat key has exactly one owner group (the adapter refuses a key or FedCola flag set twice). Change a value with
+`attack.flat.<key>=…` / `targets.flat.<key>=…`; `attack.flat.dcba.{peak_layer,sigma}=…` regenerates `steps`. `???`
+marks an owner-mandatory value: `attack=ig` / `ig_mmgia` need `attack.budget.img_max_iterations=… attack.budget.txt_max_iterations=…`
+(the paper does not state the IG budget; the committed 20 / 20 is a smoke value). `experiment=floor/<stem>`
+reproduces `configs_<stem>.yml` exactly (test T8). The run folder is `<output_dir>/<attack>_<targets>_<model>_…`.
 
 Known not to run today: text-only and GAN-free multimodal runs through `run_mm_rec.py`
 (`run-mm-txt.sh`, `run-mm-img-txt.sh`, `run-flickr30k-txt.sh`, `run-flickr30k-mm-img-txt.sh`,
@@ -69,8 +84,8 @@ DCBA = the 13-entry `steps:` list (uniform `[1000]*13` = no DCBA). The YAMLs car
 | `mome_resnet18_small_nopos` | — | ResNet, no pos-emb | 12 | |
 | `mome_resnet{18,34,50}_full` | — | full ResNet, image blocks bypassed | 12 (text) | |
 
-`--seq_len` must match the dataset (10 for CIFAR-100 captions, 20 for COCO/Flickr) — the attack's dummy
-caption length is hardcoded from the dataset name (ledger B24).
+`--seq_len` must match the dataset (10 for CIFAR-100 captions, 20 for COCO/Flickr; the `targets=` presets set it). The
+dummy caption shape is read from the victim; a mismatch with the old dataset-name rule logs a B24 warning.
 
 ## 3. Loading trained weights
 

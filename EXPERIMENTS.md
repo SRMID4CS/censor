@@ -37,6 +37,39 @@ Rung-1 round-trip check: not implemented yet (`ROADMAP.md` deferred).
 
 ## 3. The run matrix
 
+Every cell is one `scripts/run_attack.py` call (WSL, censor env; add `paths=aws_g6` on the L4 box). `M ∈ {fedcola_d6,
+fedcola_d12}`, `T ∈ {cifar100_mm, coco_mm, flickr30k_mm}`. Values the paper does not state come from the committed
+floors (`attack/base_*`) and are flagged OWNER in the files; `attack=ig|ig_mmgia` refuse to run without a budget.
+
+```bash
+R="python scripts/run_attack.py"
+# C — main comparison (C1 IG, C2 IG+CLIP, C3 GIFD, C4 CXGIA)
+for M in fedcola_d6 fedcola_d12; do for T in cifar100_mm coco_mm flickr30k_mm; do
+  $R model=$M targets=$T attack=ig       attack.budget.img_max_iterations=<N> attack.budget.txt_max_iterations=<N>
+  $R model=$M targets=$T attack=ig_mmgia attack.budget.img_max_iterations=<N> attack.budget.txt_max_iterations=<N>
+  $R model=$M targets=$T attack=gifd
+  $R model=$M targets=$T attack=cxgia                      # DCBA from targets.dcba (l_p 13 CIFAR / 7 COCO, Flickr; sigma 5)
+done; done
+# D — DCBA ablation: D1 peak, D2 bandwidth (at the chosen l_p)
+for P in 1 7 13; do $R model=$M targets=$T attack=cxgia attack.flat.dcba.peak_layer=$P attack.flat.dcba.sigma=5; done
+for S in 3 5 7;  do $R model=$M targets=$T attack=cxgia attack.flat.dcba.sigma=$S; done
+# E — fusion ablation (E1 GIFD, E2 +MMGIA quality, E3 +CWF, E4 +CWSF), uniform budget
+for A in gifd gifd_mmgia cwf cwsf; do $R model=$M targets=$T attack=$A; done
+# B — MSGI pre-study (5000 image / 1000 text iterations, no priors)
+for I in def fedcola_img_emb fedcola_img_block fedcola_img_block_img_emb; do
+  $R model=$M targets=$T attack=msgi attack.flat.img_indices=$I; done
+for J in def fedcola_txt_emb fedcola_txt_block fedcola_txt_block_txt_emb; do
+  $R model=$M targets=$T attack=msgi attack.flat.txt_indices=$J; done
+# F — unrelated pairs
+$R model=$M targets=$T attack=cxgia targets.flat.unrelated_target_offset=<k>
+```
+
+Open owner items that change these runs (all flagged in the config files): the IG budget; CIFAR ids 10–19
+(committed `target_id_increment: 1`) vs `10, 20, …, 100` (this file, §1); `image_norm` 1e-6 (GIFD) vs 0 (IG) — an
+unshared regulariser (test T9 xfail); σ per dataset (the d6 tables favour σ=7 COCO, σ=3 Flickr30k); `--pretrained`
+vs "untrained" (B13); the unseeded GAN-free victim (B32, seed 123 in Phase 2); `CLIP_*` weights and `txt_max_iterations`
+(30000) not stated in the paper.
+
 ### A — Ceilings (not implemented; run first once they exist)
 A1 rung 1 per dataset · A2 BigGAN capacity ceiling per dataset.
 

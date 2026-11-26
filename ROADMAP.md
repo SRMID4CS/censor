@@ -124,16 +124,25 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   AST / binding-identity / functional tests). Method → module map with old line numbers (the `:NNNN`
   ledger evidence): `docs/PHASE1_REFACTOR_PLAN.md` §6.6. **Proof: `golden: 10/10 identical` on every commit 6a–6h via the legacy shims (`captures/phase1/step6{a..h}_legacy/`) and `10/10` via `run_attack.py` after 6g and 6h (`captures/phase1/step6g_hydra/`, `captures/phase1/step6h_hydra/`).** Tests: 296 passed.
 
+- **Phase-1 step 7 done (2026-11-26) — clean config groups; Phase 1 complete.** The Hydra entry no longer
+  reads a committed flat YAML: `configs/{paths,model,targets,attack}/` carry every value (legacy key names under
+  `<group>.flat`, one owner group per key, enforced), generated from the floors; paper methods `attack=ig|ig_mmgia|
+  gifd|gifd_mmgia|cwf|cwsf|cxgia|msgi`, per-dataset DCBA calibration from the paper in `targets.dcba`; run matrix
+  in EXPERIMENTS.md §3. Golden presets rebased on the groups (T2 unchanged and passing). T8: the groups reproduce all 9
+  floors in scope exactly (values and types); T9: paper presets match the paper / USAGE switches and share targets and
+  components across methods (`image_norm` is the known exception → OWNER, strict xfail). IG budget is mandatory
+  (`attack.budget.*`). Details and findings: `docs/PHASE1_REFACTOR_PLAN.md` §6.7. **Proof: `golden: 10/10 identical` via `run_attack.py` on the rebased presets (`captures/phase1/step7_hydra/`); the legacy shims read no Hydra config and their code is unchanged since step 6h (`captures/phase1/step6h_legacy/`). Tests: 369 passed, 1 strict xfail (`image_norm`, OWNER).**
+
 ### In progress
-- Phase-1 step 7: clean config groups + paper presets.
+- Phase 2 report (bug fixes from the ledger) — awaiting the owner's go.
 
 ### Next tasks (ordered)
-1. Step 7: migrate values out of the legacy floor into clean `model/`, `targets/`, `attack/` groups (T2 must
-   keep passing), then the paper presets (`experiment=cxgia_cifar_d6`, …) for EXPERIMENTS.md.
+1. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
+   owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
 ### Commands that work now
-- `python -m pytest tests -q` → 44 passed (golden tooling 6, DCBA 2, adapter equality 10, validate 6,
-  resolvers/gates 20).
+- `python -m pytest tests -q` → 369 passed, 1 xfailed (T1 DCBA, T2 adapter equality, T3/T4 resolvers + gates,
+  T5 adapter/validate, T6 run records, T7 reconstructor split, T8 floors, T9 paper presets, golden tooling).
 - `grep -h '\[gate\]\|\[resolve\]' <run_dir>/main.log` → one line per gate / resolved value for that run.
 - `python scripts/run_attack.py experiment=golden_G1 +override.output_dir=/tmp/x` → runs G1 through the
   Hydra entry; `python run_joint_mm_rec.py --config <yml> <flags>` → unchanged legacy CLI via the shim.
@@ -143,9 +152,13 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   → `RESULT: IDENTICAL (10/10 runs)` on unchanged code (≈ 7 min on CPU).
 
 ### Config/schema changes
-- Added (new, parallel to the untouched flat YAMLs): `configs/` Hydra tree; `override.dcba: {mode, total,
-  peak_layer, sigma}` as the single source of truth for GIFD `steps`; `override._add_<key>` to add a key a
-  stale committed floor lacks (B31).
+- Added (new, parallel to the untouched flat YAMLs): `configs/` Hydra tree; `dcba: {mode, total,
+  peak_layer, sigma}` (in `attack.flat` or `override`) as the single source of truth for GIFD `steps`;
+  `override._add_<key>` to add a key on purpose.
+- Step 7: the Hydra entry composes `paths/ model/ targets/ attack/` groups (legacy key names under `<group>.flat`,
+  one owner group per key and per FedCola flag); `legacy_base` removed from the Hydra path (flat YAMLs still run
+  through the shims); `attack.variant` replaces `_meta.variant`; `attack.budget.*` holds owner-mandatory budgets;
+  `targets.dcba` the per-dataset DCBA calibration; env roots `CENSOR_DATA_ROOT`, `CENSOR_OUTPUT_ROOT`.
 
 ### Phase-2 bug ledger
 

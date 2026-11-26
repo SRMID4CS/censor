@@ -260,3 +260,32 @@ entry, so it equals the cosine cost `sim` the paper describes. Two dead/odd bran
 ledgered as B34.
 
 Proof: `golden: 10/10 identical` on every commit 6a–6h via the legacy shims (`captures/phase1/step6{a..h}_legacy/`) and `10/10` via `run_attack.py` after 6g and 6h (`captures/phase1/step6g_hydra/`, `captures/phase1/step6h_hydra/`)
+
+### 6.7 Step 7 (clean groups, no value floor)
+
+The committed flat YAMLs are no longer read by the Hydra entry (`legacy_base` is refused with a pointer to the shims).
+Groups carry the legacy key names under `<group>.flat` — renaming keys would be a behaviour risk with no Phase-1 gain —
+and `src/config/legacy.py` merges them with **one owner group per key** and per FedCola flag (a second setter is an
+error), then applies the experiment's `override:`.
+
+| Doc said (§1.1) | Shipped | Why |
+|---|---|---|
+| `model/ targets/ attack/` groups | `model/` (d6, d12, resnet18_full), `targets/` (cifar100_mm, coco_mm, flickr30k_mm, cifar100_img, coco_txt), `attack/` = 5 floor-derived `base_*` + paper methods `ig, ig_mmgia, gifd, gifd_mmgia, cwf, cwsf, cxgia, msgi` (inherit a base, flip only the USAGE §1 switches) | Group values are generated from the floors (the generator asserts floors sharing a group agree), so they are the committed behaviour, not a re-typing |
+| Paper presets `experiment=cxgia_cifar_d6, …` | Group combinations (`model= targets= attack=`) + the per-dataset DCBA calibration in `targets.dcba` (paper l.1267, 1306); EXPERIMENTS.md §3 lists the commands | One file per grid cell would be ~100 near-copies; a combination is the cell |
+| `experiment.naming_keys` | `run.flat.exp_name: ${attack.name}_${targets.name}_${model.name}` | Minimal, collision-free for the grid |
+| — | `experiment=floor/<stem>` for the 9 floors in scope | T8: the groups reproduce each floor exactly (values **and types**), except the path keys and, for the stale unimodal floors, exactly the B31 keys they lack (mutation-checked) |
+| Paths roots | `paths.flat.{output_dir, model_load_dir, data_path}` + `--data_path`, from env `CENSOR_DATA_ROOT` / `CENSOR_OUTPUT_ROOT` | Before step 7 the Hydra default inherited the floor's `/home/ubuntu/...` output_dir; `paths.output_root` was never read |
+| Values the paper does not state | Inherited from the floors, flagged `OWNER` in the files; the IG budget is **mandatory** (`attack.budget.*: ???`) | The committed joint GAN-free budget (20/20) is a smoke value; `MultimodalJointGradientReconstructor.__init__` overwrites `max_iterations` with `max(img, txt)` |
+
+Found while building it:
+- **An OmegaConf merge does not let `???` overwrite a set value**: `img_max_iterations: ???` under `attack.flat` silently
+  kept the base's 20. The mandatory values therefore live under `attack.budget` (absent from the base) and are
+  interpolated; resolving raises. Regression-tested (T5).
+- `to_container(resolve=True)` alone returns the string `'???'` for a missing value; the adapter passes `throw_on_missing`.
+- Paper vs committed DCBA: the floors encode (l_p 13, σ 3) for CIFAR and (l_p 5, σ 5) for COCO/Flickr; the paper picks
+  l_p 7 for COCO/Flickr. `attack=cxgia` uses the paper's l_p and σ 5 (l.1306); the floor presets keep the committed lists.
+
+Not covered by groups (still runnable unchanged through the legacy shims + flat YAML): StyleGAN2, ResNet18/ImageNet,
+FFHQ, the unimodal COCO/Flickr image and Flickr text floors, the `run_mm_rec.py` IMG_TXT floors (B18).
+
+Proof: `golden: 10/10 identical` via `run_attack.py` on the rebased presets (`captures/phase1/step7_hydra/`); the legacy shims read no Hydra config and their code is unchanged since step 6h (`captures/phase1/step6h_legacy/`). Tests: 369 passed, 1 strict xfail (`image_norm`, OWNER)

@@ -21,4 +21,4 @@ python scripts/verify_refactor_equivalence.py golden captures/phase1/<step>_lega
 |---|---|
 | `phase0/attempt1_invalid`, `phase0/attempt1_invalid_rerun` | first golden attempt: found B31, B32 and the Flickr fixture size; invalid as a baseline |
 | `phase0/noise_floor` | re-capture of the unchanged code = IDENTICAL 10/10 (the comparison is exact) |
-| `phase1/step3_*` … `phase1/step6h_*` | each Phase-1 step / commit IDENTICAL 10/10 (see `docs/PHASE1_REFACTOR_PLAN.md` §6) |
+| `phase1/step3_*` … `phase1/step7_hydra` | each Phase-1 step / commit IDENTICAL 10/10 (see `docs/PHASE1_REFACTOR_PLAN.md` §6) |

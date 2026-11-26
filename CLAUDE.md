@@ -19,8 +19,8 @@ inversion on FedCola).
 
 ## Workflow
 - Two-phase per change: **report** (no code changes) → **apply** only after explicit confirmation.
-- Current migration phase: **Phase 0 complete (2026-11-26); Phase 1 in progress — steps 1–6 done, next is
-  step 7 (clean config groups + paper presets), see `docs/PHASE1_REFACTOR_PLAN.md` §3 and §6.** Phase 1 = behaviour-preserving refactor: every Phase-1 commit must pass
+- Current migration phase: **Phase 0 complete (2026-11-26); Phase 1 complete (steps 1–7, see
+  `docs/PHASE1_REFACTOR_PLAN.md` §6); next is the Phase-2 report.** Phase 1 = behaviour-preserving refactor: every Phase-1 commit must pass
   `python scripts/verify_refactor_equivalence.py golden <new_capture>` with `RESULT: IDENTICAL`; bugs go to
   the ledger in `ROADMAP.md` (evidence in `docs/PHASE0_SURVEY.md`), never silently into the code.
 - Owner decision D4: legacy code outside the paper path (CENSOR defences, `run_rec.py`, GGL/GIAS/Yin/
