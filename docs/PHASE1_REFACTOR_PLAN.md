@@ -215,3 +215,48 @@ reassigns `save_dir`). The verifier compares only files that exist in `golden/` 
 JSON/YAML files are invisible to it by construction; none of them is a CSV.
 
 Proof: `golden: 10/10 identical` via the legacy shims (`golden_step5_legacy/`) and `10/10` via `run_attack.py` (`golden_step5_hydra/`); every run root holds the new files (4 legacy, 6 Hydra), G10 records `status: error, UnboundLocalError` (B18) in `runtime_report.json`, GAN-free runs record `set_seed: null` with the drawn `model_seed`.
+
+### 6.6 Step 6 (reconstructor split, P1-D2) and 6h (literals read from the artifacts)
+
+Paper-path methods moved **verbatim** (cut by AST position, pasted unchanged) into mixin classes that
+`GradientReconstructor` (GR) / `MultimodalJointGradientReconstructor` (MJ) inherit; `inversefed/reconstruction_algorithms.py`
+(2833 → 1357 lines) re-exports every moved name, so `inversefed.GradientReconstructor`, `run_rec.py` and the capture
+hooks (`setattr(GR, …)`) are unchanged. Old line numbers below are those of tag `tdsc-before-refactor-v1` (528f595) —
+the `:NNNN` evidence in the ROADMAP ledger uses them.
+
+| Module | Contents (old lines) | Commit |
+|---|---|---|
+| `src/attack/costs.py` | `reconstruction_costs` (2687–2808) | 6a |
+| `src/attack/priors.py` | `patch_prior_loss` (2811–2833) | 6b |
+| `src/attack/confidence.py` | `ConfidenceFusionMixin`: `compute_quality`, `compute_confidence`, `compute_fused_embedding` (1808–1876) | 6c |
+| `src/attack/cross_modal.py` | `CrossModalMixin`: `extract_text_between_tags`, `clip_similarity`, `compute_clip_embeddings` (1738–1806, 1878–1902) | 6d |
+| `src/attack/constants.py` | `imsize_dict`, `save_interval` (38–48) | 6e |
+| `src/attack/closure.py` | `ClosureMixin`: `_init_text_embeds`, `_init_images`, `_gradient_closure`, `_score_trial` (1368–1724) | 6e |
+| `src/attack/gifd.py` | `SphericalOptimizer` (142–152); `GIFDMixin`: `init_dummy_z`, `gen_dummy_data`, `count_trainable_params`, `init_var`, GR `invert_biggan`, `inter_optimizer`, `choose_optimal`, `get_lr` (372–976, 1726–1730) | 6f |
+| `src/attack/joint.py` | `JointMixin`: MJ `reconstruct`, `joint_inter_optimizer`, `invert_biggan`, `joint_reconstructor` (1921–2185, 2344–2519) | 6g |
+
+Bases: `GR(ConfidenceFusionMixin, CrossModalMixin, ClosureMixin, GIFDMixin)`; `MJ(JointMixin, GR)` — `JointMixin`
+first, so MJ's `reconstruct` / `invert_biggan` override GR's exactly as when they were in the class body.
+
+| Doc said (§1.7) | Shipped | Why |
+|---|---|---|
+| Modules `closure, cross_modal, confidence, gifd, joint, costs, priors` | Those + `constants.py` | A mixin importing `imsize_dict` / `save_interval` back from `reconstruction_algorithms` is an import cycle (that module imports the mixins at its top) |
+| "Methods the paper path uses" | Moved: everything above. **Stayed** (legacy-mixed, D4): GR `__init__`, `reconstruct` (GGL/GIAS/StyleGAN dispatch), `reconstruct_by_latentCode` (nevergrad/GGL branches; also the GAN-free `mm` path), `gias_param_search`, `invert_stylegan2` (GR and MJ), `set_initial_z`, `infer_label`; `FedAvgReconstructor`, `loss_steps`, `BNStatisticsHook`, `MappingProxy`, `DEFAULT_CONFIG` | Splitting legacy branches out of a method is not a verbatim move |
+| Frozen copy: same `state_dict` / outputs / gradients / RNG | `tests/attack/frozen_reconstruction_algorithms_528f595.py` (byte-identical blob `658426a8`) + T7: (a) every `(class, method)` resolves through the live MRO to an AST-identical definition; (b) method sets unchanged; (c) top-level functions / class bodies identical, constants equal; (d) every moved definition binds each global it reads to the **same object** as the old module (mutation-checked: deleting one import fails it); (e) frozen vs live outputs + global RNG state bit-identical for the pure pieces | The reconstructor holds no weights of its own; AST + binding identity proves the move, golden proves the whole run |
+| Verifier per commit | Legacy entry on every commit (6a–6h); both entries on 6g and 6h | The Hydra entry differs only before the run loop (proved 10/10 at steps 3–5); the code under the split is shared |
+| — | `src/attack/__init__.py` imports `inversefed` first | Makes `import src.attack.<module>` safe as a first import (otherwise `inversefed` → `reconstruction_algorithms` → half-initialised mixin module) |
+
+**6h — literals read from the artifacts (the only non-verbatim edits; T7 checks the frozen source with exactly these
+substitutions applied):** `init_dummy_z` draws `torch.randn(n, G.config.z_dim)` (was 128); `init_var` uses
+`self.G.config.num_classes` (was 1000, three sites); `utils/text_utils.py` takes `[CLS]`/`[SEP]` from
+`tokenizer.cls_token_id` / `sep_token_id` (was 101/102; B17) and both `get_true_length` callers pass
+`data_holder.get('bert_tokenizer')`; the bert-base-uncased fallback ids remain as named constants for tokenizer-less
+calls. The `generator-geometry` gate now checks `z_dim` / `num_classes` are positive ints instead of pinning 128 / 1000
+(per-layer list checks unchanged). Equal on every current run: BigGAN-deep-256 has 128 / 1000 (gate evidence in every
+`main.log`) and the cached bert-base-uncased tokenizer has 101 / 102 (test `test_t7e_bert_base_uncased_ids_are_the_old_literals`).
+
+Observation (not a bug): every committed config uses `cost_fn: sim_cmpr0`; with ratio 0 the top-k mask keeps every
+entry, so it equals the cosine cost `sim` the paper describes. Two dead/odd branches of `reconstruction_costs` are
+ledgered as B34.
+
+Proof: `golden: 10/10 identical` on every commit 6a–6h via the legacy shims (`golden_step6{a..h}_legacy/`) and `10/10` via `run_attack.py` after 6g and 6h (`golden_step6g_hydra/`, `golden_step6h_hydra/`)

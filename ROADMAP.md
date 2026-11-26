@@ -115,14 +115,20 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   device, determinism flags, thread count, env). Record writes are pure, atomic (tmp + rename) and never mask
   the run's own result. **Proof: `golden: 10/10 identical` via the legacy shims (`golden_step5_legacy/`) and `10/10` via `run_attack.py` (`golden_step5_hydra/`); every run root holds the new files (4 legacy, 6 Hydra), G10 records `status: error, UnboundLocalError` (B18) in `runtime_report.json`, GAN-free runs record `set_seed: null` with the drawn `model_seed`.** Tests: 51 passed (T6 run records added).
 
+- **Phase-1 step 6 done (2026-11-26) — reconstructor split (P1-D2) + literals read from the artifacts.**
+  The paper-path methods of `inversefed/reconstruction_algorithms.py` (2833 → 1357 lines) moved verbatim into
+  `src/attack/{costs,priors,confidence,cross_modal,constants,closure,gifd,joint}.py` (mixins of GR / MJ; the
+  old module re-exports every name), one module per commit (6a–6g). 6h: BigGAN latent size / class count from
+  `G.config` (was 128 / 1000), BERT `[CLS]`/`[SEP]` from the tokenizer (was 101 / 102, B17); the generator
+  gate checks positive ints instead of pinning 128 / 1000. T7 (frozen copy of the pre-split module +
+  AST / binding-identity / functional tests). Method → module map with old line numbers (the `:NNNN`
+  ledger evidence): `docs/PHASE1_REFACTOR_PLAN.md` §6.6. **Proof: `golden: 10/10 identical` on every commit 6a–6h via the legacy shims (`golden_step6{a..h}_legacy/`) and `10/10` via `run_attack.py` after 6g and 6h (`golden_step6g_hydra/`, `golden_step6h_hydra/`).** Tests: 296 passed.
+
 ### In progress
-- Phase-1 step 6 (P1-D2): reconstructor module split.
+- Phase-1 step 7: clean config groups + paper presets.
 
 ### Next tasks (ordered)
-1. Step 6 (P1-D2): split the paper-path parts of `reconstruction_algorithms.py` into `src/attack/*`, one
-   module per change, verbatim moves → IDENTICAL each; move the BigGAN 128 / 1000 literals behind the
-   generator config there (the step-4 gate already proves they agree).
-2. Step 7: migrate values out of the legacy floor into clean `model/`, `targets/`, `attack/` groups (T2 must
+1. Step 7: migrate values out of the legacy floor into clean `model/`, `targets/`, `attack/` groups (T2 must
    keep passing), then the paper presets (`experiment=cxgia_cifar_d6`, …) for EXPERIMENTS.md.
 
 ### Commands that work now
@@ -143,7 +149,8 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
 
 ### Phase-2 bug ledger
 
-Detail and evidence for every row: `docs/PHASE0_SURVEY.md` §8. Status: `open` = not fixed (Phase 2);
+Detail and evidence for every row: `docs/PHASE0_SURVEY.md` §8. Bare `:NNNN` evidence = line in `inversefed/reconstruction_algorithms.py` at
+tag `tdsc-before-refactor-v1`; after step 6 most of that code lives in `src/attack/*` (map: `docs/PHASE1_REFACTOR_PLAN.md` §6.6). Status: `open` = not fixed (Phase 2);
 `owner` = needs an owner decision before a fix is designed.
 
 | id | sev | symptom | evidence | affects | status |
@@ -164,7 +171,7 @@ Detail and evidence for every row: `docs/PHASE0_SURVEY.md` §8. Status: `open` =
 | B14 | M | `save_to_table` loses rows on pandas ≥ 2 | `inversefed/utils.py:43-56` | CSVs on new env | open |
 | B15 | L | inline comments in `.gitignore` | `.gitignore:2-3` | hygiene | open |
 | B16 | L | BLEU/ROUGE use last row only | `run_joint_mm_rec.py:738-794` | text metrics | open |
-| B17 | L | BERT ids 101/102 hardcoded | `text_utils.py` | tokenizer change | open |
+| B17 | L | BERT ids 101/102 hardcoded | `text_utils.py` | tokenizer change | **done (Phase 1 step 6h)**: ids from `tokenizer.cls_token_id` / `sep_token_id`; equal for bert-base-uncased |
 | B18 | L | `UnboundLocalError init_txt` → text / GAN-free IMG_TXT via `run_mm_rec.py` crash | `:1004,1042` | text-client runs | open |
 | B19 | L | `FedAvgReconstructor` super() args wrong | `:2528` | legacy | open (untouched) |
 | B20 | L | StyleGAN2 paths broken | `:661-668,2234,2309` | legacy | open (untouched) |
@@ -181,6 +188,7 @@ Detail and evidence for every row: `docs/PHASE0_SURVEY.md` §8. Status: `open` =
 | B31 | M | committed unimodal / text / older-MM YAMLs lack keys `run_mm_rec.py` reads → `KeyError` (`CLIP_loss`, `patch_prior`, `skip_model_training`, `init_ys`, …): `run-cifar100-img.sh`, `run-cifar100-gen-img.sh` (after the attack), `run-mm-txt.sh` crash today | golden G6/G7/G10 first capture | unimodal-client results cannot be regenerated from the repo | open |
 | B32 | H | GAN-free configs have empty `set_seed:` → `construct_model` draws the victim seed from the **unseeded** global numpy RNG: every IG / MMGIA run attacks a differently initialised victim (random text path), unlike GAN-based runs (seed 123); baselines are not reproducible and not paired with GIFD/CXGIA | `inversefed/nn/models.py:22-29`; `configs_gan_free_*`, `configs_joint_fedcola_*` (`set_seed:` empty); first golden noise-floor check: G3 victim weights differed between two runs | fairness of every GAN-free vs GAN-based comparison; reproducibility of IG / MMGIA rows (the CSV `seed` column records which victim each old run used) | owner |
 | B33 | M | GPU runs are not deterministic: the run loop sets `torch.backends.cudnn.benchmark = inversefed.consts.BENCHMARK` (`True`) at import, and `inversefed.utils.set_deterministic()` (benchmark off, cudnn deterministic) is defined but never called on the paper path; `runtime_report.json` records `cudnn_benchmark: true` | `inversefed/consts.py:5`, `src/pipeline/attack_run.py:44`, `inversefed/utils.py:70-73` (no caller); found in step 5 | repeatability of GPU runs (AWS L4); golden captures are CPU and unaffected | Phase 2 (owner: determinism vs speed on GPU) |
+| B34 | L | `reconstruction_costs`: `cost_fn='simlocal'` adds `1 - cos·w` (the weight multiplies only the cosine, not the term), and the `topk-2` branch is unreachable (`indices='topk-2'` hits `raise ValueError()` first) | `src/attack/costs.py:59,75,124-127`; found in step 6 | none of the committed configs (all use `sim_cmpr0` = cosine) | open |
 
 ## Implementation reference — Phase 1 (to be designed in the Phase-1 report)
 
