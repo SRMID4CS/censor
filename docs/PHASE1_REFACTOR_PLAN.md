@@ -1,0 +1,159 @@
+# Phase 1 — behaviour-preserving refactor plan
+
+Status: **DRAFT v0.1 (2026-11-26)** · Owner: repo owner · Phase: 1 of `docs/REPO_PRACTICES_TRANSFER.md`
+Workflow: **two-phase**. This document is the report; nothing in it is implemented until confirmed.
+Environment: WSL Ubuntu, `censor` conda env.
+
+## 0. Goal
+
+Bring the paper's code path up to §2–§9 of the transfer doc — one hierarchical config, one thin entry point,
+a victim registry, inferred dimensions, preflight gates, additive run records, tests — **with every golden
+run byte-identical** to its capture in `golden/` (`scripts/verify_refactor_equivalence.py` →
+`RESULT: IDENTICAL`). Every hardcoded embedding dim, sequence length, patch size, generator dimension and
+DCBA list becomes config-level or inferred **only where the inferred value is provably equal to today's**;
+where it is not (B08 ResNet patch size, B02 normalisation, B26 head size, B12 image-norm divisor) the old
+value stays and the difference stays in the ledger for Phase 2.
+
+### 0.1 Constraints
+- Scope = the paper path: `run_joint_mm_rec.py`, `run_mm_rec.py` (unimodal clients),
+  `MultimodalJointGradientReconstructor` and the `GradientReconstructor` methods it uses, FedCola victims,
+  CIFAR-100-MM / COCO / Flickr30k loading, gradient subsets, text utils, metrics.
+- **Untouched (owner D4):** CENSOR defences, `run_rec.py`, GGL / GIAS / Yin / CMA-ES / StyleGAN2 / FedAvg
+  paths, `dnnlib/`, `torch_utils/`, `inversefed/genmodels/`, the 31 `run-*.sh`, the 24 flat YAMLs, the
+  root legacy notes. They keep working exactly as now; nothing is moved or deleted.
+- Forbidden in Phase 1 (transfer doc §1.2): any change of default, formula, weight, preprocessing,
+  RNG consumption order, parameter registration order, float-op order in the objective, or existing output
+  schema; any bug fix.
+
+## 1. Design
+
+### 1.1 Config tree (Hydra 1.3 + OmegaConf 2.3, installed)
+
+```
+configs/
+  default_attack.yaml          # root: axes, choices, one example command in the header
+  paths/      local_wsl.yaml  aws_g6.yaml                 # data_root, output_root, cache roots (no hardcoded /home/ubuntu)
+  model/      fedcola_d6.yaml fedcola_d12.yaml fedcola_d2.yaml resnet18_small.yaml resnet18_full.yaml …
+              # model.architecture = registry key, model.pretrained, model.dropout, FedCola sharing flags
+  targets/    cifar100_mm_10.yaml coco_10.yaml flickr30k_10.yaml cifar100_img_10.yaml coco_img_10.yaml … + *_smoke
+              # pins dataset key, client type, seq_len, target ids (target_id, increment, num_exp), corpus root
+  attack/     ig.yaml mmgia.yaml gifd.yaml gifd_mmgia.yaml cwf.yaml cxgia.yaml ig_img.yaml gifd_img.yaml
+              # algorithm switches, budgets, regulariser weights, CLIP block, GIFD block incl. dcba
+  experiment/ golden_<run>.yaml            # one preset per golden run (not a grid point: budgets shrunk)
+```
+
+Defaults order: `_self_`, `paths`, `model`, `targets`, `attack` (attack last so it can override shared
+budgets). Run name `outputs/<attack>_<dataset>_<abbr-values>_<YYYYmmdd_HHMMSS>_<githash>/` via
+`experiment.naming_keys`.
+
+**DCBA becomes three keys** (`attack.gifd.dcba: {mode: gaussian, total: 13000, peak_layer: 7, sigma: 5}`;
+`mode: uniform` → `[total/L]*L`; `mode: explicit` → `steps:` list kept for old runs). Measured: all 15
+committed lists regenerate exactly from Eq. (dcba-exp); a test pins this.
+
+### 1.2 Compatibility adapter — the key to bit-identity
+
+`src/config/legacy.py::to_legacy(cfg) -> (flat_config: dict, argv: list[str])` produces **exactly** the
+flat YAML dict and the FedCola CLI that `run_joint_mm_rec.py` / `run_mm_rec.py` consume today. The new
+entry calls the same pipeline with that pair. Two properties are tested, not assumed:
+1. For every golden run, composing `experiment=golden_<run>` and applying `to_legacy` yields a dict equal
+   to `golden/<run>/config.yml` (minus `output_dir`) and the same argv.
+2. Running that experiment through the new entry → verifier `IDENTICAL`.
+
+Later Phase-1 steps then move logic out of the shim one piece at a time, always re-running the verifier.
+
+### 1.3 One pipeline, two thin shims
+
+The `__main__` body of `run_joint_mm_rec.py` moves **verbatim** into `src/pipeline/attack_run.py`
+(`setup → load targets → true gradient → reconstructor config → reconstruct → evaluate → write`). Where the
+two entry scripts differ, both behaviours stay behind one explicit mode (transfer doc §1.2):
+
+| Difference | `run_joint_mm_rec.py` | `run_mm_rec.py` | Mode key |
+|---|---|---|---|
+| true gradient | `allow_unused=True`, `None → 0` | plain `autograd.grad` | `pipeline.true_grad`: `zero_fill` or `strict` |
+| gradient norm | over non-zero tensors | over all tensors | same key |
+| reconstructor | `MultimodalJointGradientReconstructor` for `optim: joint` | `GradientReconstructor` | `attack.optim` |
+| labels passed | `None` | `None` for IMG_TXT else labels | follows `model` |
+
+`run_joint_mm_rec.py` and `run_mm_rec.py` become ~20-line shims (argparse + YAML → same pipeline) so every
+`run-*.sh` keeps working unchanged. New entry: `scripts/run_attack.py` (Hydra). `> OWNER P1-D1`.
+
+### 1.4 Registry and inferred values (each with an equality gate against the legacy rule)
+
+| Value | Resolver | Phase-1 behaviour |
+|---|---|---|
+| victim | `src/models/registry.py`: name → existing `mome_*` builder (unchanged, via timm) | dispatch only; same constructor call |
+| text dummy shape | `resolve_txt_shape(model, seq_len)` = `(seq_len, model.embed_dim)` | assert == legacy `(10 or 20, 384)`; gate: `seq_len == text position-table rows` |
+| patch size | `resolve_patch_size(model)` = `embeddings[0].embed.patch_size` for ViT | ViT: assert == legacy substring rule. ResNet: return the **legacy** value (8 / 16) and print a WARNING that the patch prior is applied to a non-patch victim (B08 stays open) |
+| BigGAN z-dim, classes, layer count | `G.config.z_dim`, `G.config.num_classes`, `len(G.generator.layers)` | assert == 128 / 1000 / 13; validate `steps`, `lr_io`, `max_radius_*` lengths == layer count |
+| image size | `model.embeddings[0]` img size | assert == GT tensor size |
+| `num_images` | validated | `ValueError` for `> 1` with CLIP terms (passes on all current configs) |
+| BERT `[CLS]/[SEP]` ids | `tokenizer.cls_token_id / sep_token_id` | assert == 101 / 102 |
+| paths | `paths/*.yaml` | replaces `/home/ubuntu/mnt-disk/...` and relative `N/A` in new configs only |
+
+Normalisation (B02), `num_classes` (B26), `image_norm` divisor (B12) are **not** inferred in Phase 1.
+
+### 1.5 Preflight gates (all must PASS on current behaviour)
+
+`[gate] text-length`, `[gate] subset-non-empty` (img / txt subsets select ≥ 1 parameter),
+`[gate] batch-size-1`, `[gate] generator-geometry`, `[gate] victim-input-size`. A gate that would fail on
+current behaviour has found a bug: it goes to the ledger and ships in Phase 2.
+
+### 1.6 Additive run records (no existing file changes)
+
+`config.yaml` + `config.txt` (resolved Hydra), `legacy_config.yml` (what the pipeline consumed),
+`runtime_report.json` (written in `finally`), `target_selection.json` (attacked ids in order). Existing CSVs,
+PNGs and folder tree inside the run directory unchanged.
+
+### 1.7 Reconstructor module split (later Phase-1 step) `> OWNER P1-D2`
+
+`inversefed/reconstruction_algorithms.py` (2833 lines) → `src/attack/{closure.py, cross_modal.py,
+confidence.py, gifd.py, joint.py, costs.py, priors.py}` by **verbatim moves** of the methods the paper path
+uses; the untouched legacy methods stay in the old file, which re-exports the moved names so every legacy
+import still resolves. Each move is one commit + verifier + a frozen-copy test (§8.2 of the transfer doc).
+
+### 1.8 Findings from the golden capture that shape Phase 1
+
+- **B32 (seedless GAN-free victims).** Phase 1 keeps `set_seed: null` reachable and bit-identical (the golden
+  harness pins the global numpy RNG to make it testable). New Hydra presets should not *silently* inherit it:
+  `attack=ig`/`mmgia` will carry `experiment.seed: null` with a loud `[preflight] WARNING: victim seed drawn
+  from the unseeded global RNG — this run is not paired with any seeded run` line; making the seed explicit is
+  a Phase-2 decision (`> OWNER`, ledger B32).
+- **B31 (stale unimodal configs).** The Hydra presets for unimodal clients are written complete; the legacy
+  YAMLs stay untouched (D4) and keep crashing until the owner decides otherwise.
+
+## 2. Locked decisions
+
+1. Bit-identity against `golden/` (CPU, determinism forced) is the only acceptance criterion for a Phase-1
+   commit; the commit body records `golden: N/N identical`.
+2. Legacy entry points keep their CLI and YAML format.
+3. `hydra-core==1.3.2`, `omegaconf==2.3.0`.
+
+> OWNER P1-D1: make `run_joint_mm_rec.py` / `run_mm_rec.py` thin shims over the shared pipeline
+> (recommended — one definition of the run loop) **or** leave them as duplicated, untouched scripts and
+> have only the new entry use the pipeline.
+
+> OWNER P1-D2: include the reconstructor module split (§1.7) in Phase 1 (recommended, after steps 1–5 are
+> green) or defer it to after Phase 2.
+
+## 3. Steps (each = one commit, verifier IDENTICAL before the next)
+
+1. `configs/` tree + `src/config/{compose,legacy,validate,dcba}.py` + tests (adapter equality on all golden
+   presets; DCBA regeneration; validation rejects unknown keys).
+2. `src/pipeline/attack_run.py` (verbatim move) + `scripts/run_attack.py` + golden presets; capture through
+   the new entry → IDENTICAL.
+3. Shims for the two legacy entry scripts (if P1-D1 = shims) → IDENTICAL through the old entries too.
+4. Resolvers + gates (§1.4, §1.5) wired into the pipeline, with legacy-equality assertions → IDENTICAL.
+5. Additive run records (§1.6) → IDENTICAL (verifier ignores the new files).
+6. (P1-D2) reconstructor split, one module per commit → IDENTICAL each.
+7. Docs: `USAGE.md`, `EXPERIMENTS.md`, `ROADMAP.md` updated; this doc gets "As implemented".
+
+## 4. Validation
+
+Golden verifier on all 10 runs after every step; `pytest tests/` green; noise floor re-measured if the
+environment changes. Tests T1 DCBA regeneration, T2 adapter equality per preset, T3 resolver equality per
+registered victim, T4 each gate pass + fail case (fail message names the offender), T5 `to_legacy` rejects
+unknown keys.
+
+## 5. Future (not in scope; already in `ROADMAP.md`)
+
+Ceiling rungs, unified metrics schema with `variant`, every ledger fix.

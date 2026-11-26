@@ -1,70 +1,80 @@
-# CENSOR: Defense Against Gradient Inversion via Orthogonal Subspace Bayesian Sampling
-![Python 3.8](https://img.shields.io/badge/python-3.8-DodgerBlue.svg?style=plastic)
-![Pytorch 2.2](https://img.shields.io/badge/pytorch-2.2-DodgerBlue.svg?style=plastic)
-![License MIT](https://img.shields.io/badge/License-MIT-DodgerBlue.svg?style=plastic)
+# censor — CXGIA: cross-modal prior-guided gradient inversion on multimodal FL
 
-Table of Contents
-=================
-- [Overview](#Overview)
-- [Paper](https://kaiyuanzhang.com/publications/NDSS25_Censor.pdf)
-- [Install required packages](#Install-required-packages)
-- [Baselines](#Baselines)
-- [Download models](#Download-models)
-- [How to Run the Code](#How-to-Run-the-Code)
-- [Citation](#Citation)
-- [Acknowledgement](#Acknowledgement)
-- [Special thanks to...](#Special-thanks-to)
+Attack-side research code for the paper *Cross-Modal Prior-Guided Inversion for Data Reconstruction in
+Multimodal Federated Learning* (`docs/main.tex`). Threat model: an honest-but-curious server observes one
+client's gradient for a single (image, caption) pair on FedCola and reconstructs both. Current objective:
+the engineering-practices migration (`docs/REPO_PRACTICES_TRANSFER.md`) — survey and golden baseline done,
+behaviour-preserving refactor next.
 
-## Overview
-- This is the PyTorch implementation for NDSS 2025 paper "[CENSOR: Defense Against Gradient Inversion via Orthogonal Subspace Bayesian Sampling](https://kaiyuanzhang.com/publications/NDSS25_Censor.pdf)".  
-- **Take-Away**: CENSOR perturbs gradients within a *subspace* **orthogonal** to the original gradient.
+## What it does
 
-![overview](./figures/overview.png)
+It implements IG and GIFD (BigGAN-deep-256 with intermediate-layer optimisation) for FedCola image, text and
+multimodal clients, the MMGIA quality-weighted CLIP term, and the paper's additions: modality-specific
+gradient isolation (MSGI), confidence-weighted scheduling and fusion of the cross-modal term (CWSF) and a
+Gaussian per-layer budget for the GAN search (DCBA). The repository started as a fork of CENSOR (NDSS'25);
+its defences and older baselines are still present but untouched and out of scope.
 
-## Results
-![results](./figures/qualitative.png)
+See `ROADMAP.md` for status and the bug ledger, and `MAIN_CONTEXT.md` for the research context.
 
-## Install required packages
+## Environment
+
+WSL Ubuntu + conda env `censor` (Python 3.10, torch 2.11 nightly cu128 for the local sm_120 GPU; full
+experiments on AWS g6.xlarge, NVIDIA L4). Always run Python from WSL:
+
 ```bash
-# Create python environment (optional)
-conda env create -f env.yml
-conda activate censor 
-```  
-
-## Baselines
-This repo contains the code for the following baselines:
-- Attacks
-  - IG: [Inverting gradients-how easy is it to break privacy in federated learning?](https://proceedings.neurips.cc/paper/2020/hash/c4ede56bbd98819ae6112b20ac6bf145-Abstract.html)
-  - GI: [See through gradients: Image batch recovery via gradinversion](https://openaccess.thecvf.com/content/CVPR2021/html/Yin_See_Through_Gradients_Image_Batch_Recovery_via_GradInversion_CVPR_2021_paper.html)
-  - GGL: [Auditing privacy defenses in federated learning via generative gradient leakage](https://openaccess.thecvf.com/content/CVPR2022/html/Li_Auditing_Privacy_Defenses_in_Federated_Learning_via_Generative_Gradient_Leakage_CVPR_2022_paper.html)
-  - GIAS: [Gradient inversion with generative image prior](https://proceedings.neurips.cc/paper/2021/hash/fa84632d742f2729dc32ce8cb5d49733-Abstract.html)
-  - GIFD: [Gifd: A generative gradient inversion method with feature domain optimization](https://openaccess.thecvf.com/content/ICCV2023/html/Fang_GIFD_A_Generative_Gradient_Inversion_Method_with_Feature_Domain_Optimization_ICCV_2023_paper.html)
-- Defenses
-  - Noise: [Differentially private federated learning: A client level perspective](https://arxiv.org/abs/1712.07557)
-  - Clipping: [Gradient-leakage resilient federated learning](https://arxiv.org/abs/2107.01154)
-  - Sparcification: [Sparse Communication for Distributed Gradient Descent](https://arxiv.org/abs/1704.05021)
-  - Soteria: [Soteria: Provable Defense Against Privacy Leakage in Federated Learning From Representation Perspective](https://openaccess.thecvf.com/content/CVPR2021/html/Sun_Soteria_Provable_Defense_Against_Privacy_Leakage_in_Federated_Learning_From_CVPR_2021_paper.html)
-  - CENSOR (Ours): [CENSOR: Defense Against Gradient Inversion via Orthogonal Subspace Bayesian Sampling](https://kaiyuanzhang.com/publications/NDSS25_Censor.pdf)
-
-
-
-## Download models
-  - download the `shape_predictor_68_face_landmarks.dat` from [here](https://drive.google.com/drive/folders/1B2I-1cXbvoYlMK-dSUsXwSuNo9LhcV1V?usp=sharing) to the root `censor` directory.
-  - download the `stylegan2-ffhq-config-f.pt` from [here](https://drive.google.com/drive/folders/1B2I-1cXbvoYlMK-dSUsXwSuNo9LhcV1V?usp=sharing) to the `/inversefed/genmodels/stylegan2_io/` directory.
-
-
-## How to Run the Code
-```bash
-python run_rec.py --config $CONFIG_PATH
+wsl -e bash -lc "cd /mnt/d/repos/censor && conda activate censor && python ..."
 ```
 
-Example command for evaluating CENSOR with BigGAN:
+`env.yml` / `req_fed.txt` are the original upstream pins and no longer describe the working env.
+
+## Quick start
+
 ```bash
-python run_rec.py --config configs_biggan.yml
+bash run-joint-cifar-biggan.sh       # GIFD-based multimodal attack on FedCola-d6, CIFAR-100 captions
+bash run-joint-cifar.sh              # GAN-free (IG / MMGIA) multimodal attack
+bash run-cifar100-img.sh             # unimodal image client, IG
+python scripts/capture_golden.py --out golden && \
+python scripts/verify_refactor_equivalence.py golden golden_rerun   # refactor safety net (CPU)
 ```
 
-## Citation
-Please cite our work as follows for any purpose of usage.
+Set `root=` in the wrapper and `output_dir` in its YAML first (`USAGE.md` §1).
+
+## Documentation map
+
+| File | Purpose | Audience |
+|---|---|---|
+| `README.md` | What the repo is; quick start | Humans |
+| `USAGE.md` | Commands, configs, models, metrics | Humans |
+| `EXPERIMENTS.md` | The run grid and matrix | Humans |
+| `MAIN_CONTEXT.md` | Research context and design (what/why) | LLMs + humans |
+| `ROADMAP.md` | Status, implementation steps, bug ledger (how) | LLMs + humans |
+| `CLAUDE.md` | Agent working rules (environment, workflow, deletion) | LLM agents |
+
+`docs/` holds the migration plan, the Phase-0 survey and the paper; see `docs/README.md`.
+
+## Datasets
+
+| `dataset` | Corpus | Modalities | Caption length (`--seq_len`) |
+|---|---|---|---|
+| `CIFAR100_MM` / `CIFAR100` | CIFAR-100, caption "A {class} in the image." | img+txt / img | 10 |
+| `Coco` / `Coco_img` / `Coco_txt` | MS-COCO 2014 captions | img+txt / img / txt | 20 |
+| `Flickr30k` / `_img` / `_txt` | Flickr30k | img+txt / img / txt | 20 |
+
+## Maintenance note
+
+Every change updates the doc that owns it at the end of the change: `ROADMAP.md` daily (completed, open
+issues, next tasks, a working command, config changes); `MAIN_CONTEXT.md` when the design changes;
+`USAGE.md` / `EXPERIMENTS.md` when a command, key, output or the run matrix changes; this README when goals
+or defaults change.
+
+## Upstream
+
+Forked from CENSOR, *Defense Against Gradient Inversion via Orthogonal Subspace Bayesian Sampling*
+(NDSS 2025, [paper](https://kaiyuanzhang.com/publications/NDSS25_Censor.pdf)), which contains the IG, GI,
+GGL, GIAS and GIFD attacks and the Noise, Clipping, Sparsification, Soteria and CENSOR defences
+(`run_rec.py --config configs_biggan.yml`). The FedCola victim is adapted from
+[FedCola](https://github.com/imguangyu/FedCola).
+
 ```bibtex
 @inproceedings{zhang2025censor,
   title={CENSOR: Defense Against Gradient Inversion via Orthogonal Subspace Bayesian Sampling},
@@ -74,11 +84,7 @@ Please cite our work as follows for any purpose of usage.
 }
 ```
 
-## Acknowledgement
-Part of the code is adapted from the following repos. We express great gratitude for their contribution to our community!
-- [Inverting Gradients](https://github.com/JonasGeiping/invertinggradients)  
-- [ILO](https://github.com/giannisdaras/ilo)  
-- [GGL](https://github.com/zhuohangli/GGL)  
-- [GIFD_Gradient_Inversion_Attack](https://github.com/ffhibnese/GIFD_Gradient_Inversion_Attack)
-
-The BigGAN implementation, we use PyTorch official [implementation and weights](https://github.com/rosinality/stylegan2-pytorch). For StyleGAN2, we adapt this [Pytorch implementation](https://github.com/rosinality/stylegan2-pytorch), which is based on the [official Tensorflow code](https://github.com/NVlabs/stylegan2).
+Upstream acknowledgements: [Inverting Gradients](https://github.com/JonasGeiping/invertinggradients),
+[ILO](https://github.com/giannisdaras/ilo), [GGL](https://github.com/zhuohangli/GGL),
+[GIFD](https://github.com/ffhibnese/GIFD_Gradient_Inversion_Attack); BigGAN and StyleGAN2 PyTorch ports by
+[rosinality](https://github.com/rosinality/stylegan2-pytorch).

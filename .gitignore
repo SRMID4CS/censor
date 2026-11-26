@@ -10,3 +10,6 @@ N/*
 shape_predictor_68_face_landmarks.dat
 
 inversefed/genmodels/stylegan2_io/stylegan2-ffhq-config-f.pt
+# Golden baselines + synthetic fixtures (Phase 0c) — never delete without asking
+golden/
+golden_*/
