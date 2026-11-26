@@ -22,6 +22,10 @@ Step 4 (after generation): the `--model_name` substring patch-size rule and the 
 shape `(10|20, 384)` are replaced by src/models/resolve.py (values read from the victim, returned only when
 equal to the legacy rule, else legacy + WARNING), and the preflight gates of src/attack/gates.py run after the
 victim and the generator are built.
+
+Step 5: `run()` wraps the body (now `_run()`) to write the additive run records of src/pipeline/run_records.py
+(legacy_config.yml, cli_args.json, target_selection.json, runtime_report.json in `finally`, and config.yaml/
+config.txt from the Hydra entry). Three record calls sit in the body; none draws RNG or touches a value.
 """
 import os
 
@@ -66,6 +70,8 @@ import evaluate
 from src.models.resolve import resolve_patch_size, resolve_txt_shape
 from src.attack.gates import (assert_batch_size_one, assert_generator_geometry, assert_subsets_nonempty,
                               assert_victim_input_size)
+# Phase-1 step 5: additive run records (new files in the run dir only; pure writes, no RNG)
+from src.pipeline.run_records import RunRecords
 
 
 def init_logger(output_dir, log_level=logging.INFO):
@@ -179,10 +185,26 @@ def log_model_dropout_rates(model, logger):
         logger.info("No DropPath layers found in the model.")
 
 
-def run(args, variant='joint'):
-    """The former `__main__` body of run_joint_mm_rec.py / run_mm_rec.py (see module docstring)."""
+def run(args, variant='joint', hydra=None):
+    """Run one attack and write the step-5 run records; runtime_report.json is written in `finally`.
+
+    `hydra` ({"config_yaml", "overrides"}) is passed by scripts/run_attack.py and adds config.yaml/config.txt.
+    """
     if variant not in ('joint', 'mm'):
         raise ValueError(f"variant must be 'joint' or 'mm', got {variant!r}")
+    records = RunRecords(variant, hydra=hydra)
+    error = None
+    try:
+        _run(args, variant, records)
+    except BaseException as exc:
+        error = exc
+        raise
+    finally:
+        records.finish(error)
+
+
+def _run(args, variant, records):
+    """The former `__main__` body of run_joint_mm_rec.py / run_mm_rec.py (see module docstring)."""
     # Parse training strategy (was module level in the entry scripts)
     defs = inversefed.training_strategy('conservative')
     defs.epochs = args.epochs
@@ -209,6 +231,7 @@ def run(args, variant='joint'):
 
     save_experiment_config(config_path, save_dir)
     logger.info(f"Config for this experiment is saved")
+    records.start(save_dir, config_path, args)          # step 5: legacy_config.yml, cli_args.json, (config.yaml/txt)
     # Prepare for training
     # Get data:
 
@@ -220,6 +243,7 @@ def run(args, variant='joint'):
         torch.manual_seed(set_seed)
     
     model, model_seed = inversefed.construct_model(config['model'], num_classes=nclass_dict[config['dataset']], num_channels=3, seed=set_seed, args=args)
+    records.note(set_seed=set_seed, model_seed=model_seed)   # step 5: B32 — the victim seed actually used
     model.to(**setup)
 
     # logger.info("Model loaded: {}".format(model))
@@ -519,6 +543,8 @@ def run(args, variant='joint'):
                     labels = labels.long()
                 else:
                     labels = torch.cat(labels)
+
+            records.add_targets(epoch, i, tid_list)          # step 5: target_selection.json
 
             if config['model'] == 'FedCola_IMG_TXT':
                 input_shape = (3, ground_truth.shape[-2], ground_truth.shape[-1])
@@ -913,6 +939,6 @@ def run(args, variant='joint'):
     logger.info('-------------Job finished.-------------------------')
 
 
-def main(variant='joint', argv=None):
-    """Entry used by the shims: parse the CLI, then run."""
-    run(parse_args(argv), variant=variant)
+def main(variant='joint', argv=None, hydra=None):
+    """Entry used by the shims and scripts/run_attack.py: parse the CLI, then run."""
+    run(parse_args(argv), variant=variant, hydra=hydra)

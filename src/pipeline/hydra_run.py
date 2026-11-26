@@ -28,9 +28,10 @@ def write_flat_config(flat_config: dict[str, Any], config_out: Path | None = Non
 
 
 def run_flat(flat_config: dict[str, Any], argv: list[str], variant: str,
-             config_out: Path | None = None) -> None:
+             config_out: Path | None = None, hydra: dict[str, Any] | None = None) -> None:
+    """`hydra` = {"config_yaml", "overrides"}: written to the run dir as config.yaml / config.txt (step 5)."""
     if variant not in VARIANTS:
         raise ValueError(f"_meta.variant must be one of {VARIANTS}, got {variant!r}")
     path = write_flat_config(flat_config, config_out)
     from .attack_run import main            # heavy imports (torch, models) only when actually running
-    main(variant=variant, argv=["--config", str(path), *argv])
+    main(variant=variant, argv=["--config", str(path), *argv], hydra=hydra)

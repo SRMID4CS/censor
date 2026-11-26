@@ -18,18 +18,22 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from omegaconf import OmegaConf  # noqa: E402
+
 from src.config import compose_attack, to_legacy, validate_legacy_cfg  # noqa: E402
 from src.pipeline.hydra_run import run_flat  # noqa: E402
 
 
 def main(overrides: list[str] | None = None) -> None:
-    cfg = compose_attack(overrides=sys.argv[1:] if overrides is None else overrides)
+    overrides = sys.argv[1:] if overrides is None else list(overrides)
+    cfg = compose_attack(overrides=overrides)
     variant = cfg.get("_meta", {}).get("variant", "joint")
     flat, argv = to_legacy(cfg)
     validate_legacy_cfg(flat)
     print(f"[run_attack] variant={variant} legacy_base={cfg.get('legacy_base')} "
           f"dataset={flat.get('dataset')} model={flat.get('model')} optim={flat.get('optim')}")
-    run_flat(flat, argv, variant)
+    run_flat(flat, argv, variant,
+             hydra={"config_yaml": OmegaConf.to_yaml(cfg, resolve=True), "overrides": overrides})
 
 
 if __name__ == "__main__":
