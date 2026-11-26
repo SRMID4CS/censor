@@ -1,12 +1,16 @@
 # @package _global_
-# Golden run G9 — FedCola-d12 victim (12 blocks), GIFD+MMGIA, CIFAR-100. Budget shrunk.
-legacy_base: configs_joint_biggan_fedcola_cifar100_mm_img_txt
+# Golden run G9 — GIFD + MMGIA on FedCola-d12, CIFAR-100.
+# Budget shrunk for a CPU capture; reproduces golden/G9_joint_biggan_cifar_d12/config.yml exactly (test_adapter_equality.py).
+defaults:
+  - override /model: fedcola_d12
+  - override /targets: cifar100_mm
+  - override /attack: base_joint_biggan
+run:
+  flat:
+    exp_name: ex1_joint_biggan_fedcola_cifar100_img_txt      # recorded
 override:
+  model_load_dir: /home/ubuntu/mnt-disk/results/fedcola/exp_name   # recorded; read only when use_saved_models: true
   dcba: {mode: uniform, total: 26}
   num_exp: 1
   restarts: 1
   save_intermediate_at_img: -1
-_meta:
-  cli:
-    --model_name: mome_small_patch16
-    --seq_len: 10

@@ -1,12 +1,19 @@
 # @package _global_
-# Golden run G4 — GIFD+MMGIA on COCO (0.5/0.5 normalisation path, B02), FedCola-d6, synthetic fixture.
-legacy_base: configs_joint_biggan_fedcola_coco_mm_img_txt
+# Golden run G4 — GIFD + MMGIA on the synthetic COCO layout fixture.
+# Budget shrunk for a CPU capture; reproduces golden/G4_joint_biggan_coco_fixture/config.yml exactly (test_adapter_equality.py).
+defaults:
+  - override /model: fedcola_d6
+  - override /targets: coco_mm
+  - override /attack: base_joint_biggan
+run:
+  flat:
+    exp_name: ex1_joint_biggan_fedcola_coco_img_txt      # recorded
 override:
+  model_load_dir: /home/ubuntu/mnt-disk/results/fedcola/exp_name   # recorded; read only when use_saved_models: true
   dcba: {mode: uniform, total: 26}
   num_exp: 1
   restarts: 1
   save_intermediate_at_img: -1
 _meta:
   cli:
-    --seq_len: 20
     --data_path: golden/fixtures/data/

@@ -1,6 +1,12 @@
 # @package _global_
-# paths = aws_g6 — data and output roots for the AWS g6.xlarge (NVIDIA L4, 24 GB) experiment box.
+# paths = aws_g6 — roots for the AWS g6.xlarge (NVIDIA L4, 24 GB) box; same env vars as paths/local_wsl.yaml,
+# with the box's mount as the default.
 _meta:
   cli:
-    --data_path: /home/ubuntu/mnt-disk/repos/censor/data/
-  output_root: /home/ubuntu/mnt-disk/results/censor-fedcola
+    --data_path: ${oc.env:CENSOR_DATA_ROOT,/home/ubuntu/mnt-disk/repos/censor/data/}
+paths:
+  output_root: ${oc.env:CENSOR_OUTPUT_ROOT,/home/ubuntu/mnt-disk/results/censor-fedcola}
+  flat:
+    output_dir: ${paths.output_root}
+    model_load_dir: ${paths.output_root}/fedcola_models     # read only when use_saved_models: true
+    data_path: N/A

@@ -1,0 +1,6 @@
+# model = resnet18_full — FedCola text path + a full ResNet-18 image backbone (no image transformer blocks, no patches:
+# MSGI image-block subsets select nothing here, the subset gate refuses them; the patch prior uses the name-rule value, B08).
+name: resnet18_full
+cli:
+  --model_name: mome_resnet18_full
+  --pretrained: false

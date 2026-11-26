@@ -1,0 +1,40 @@
+# GENERATED-FROM: configs_gan_free_fedcola_cifar100_img.yml
+name: base_img_ganfree
+variant: mm
+flat:
+  Introduction: GAN-free methods for gradient inversion attack.
+  optim: GAN_free
+  cost_fn: sim_cmpr0
+  set_seed: null
+  indices: def
+  weights: equal
+  init: randn
+  init_text: randn
+  restarts: 4
+  init_ys: optim
+  num_images: 1
+  lr: 0.1
+  total_variation: 0.0001
+  image_norm: 1.0e-06
+  group_lazy: 0.01
+  patch_prior: 1.0e-05
+  bn_stat: 0
+  max_iterations: 24000
+  use_saved_models: false
+  save_model: false
+  save_intermediate_at_img: 2000
+  save_intermediate_at_txt: -1
+  gias_lr: 1.0e-05
+  generative_model: ''
+  gen_dataset: ImageNet64
+  geiping: true
+  yin: false
+  train_epochs: 1
+  our_num_tries: 10
+  defense_method: None
+  defense_setting: {noise: 0.01, clipping: None, compression: None, representation: None, orthogonal: null}
+  ckpt: None
+  lr_same_pace: false
+  CLIP_loss: -1
+  stop_at_text_perf_match: false
+  skip_model_training: true

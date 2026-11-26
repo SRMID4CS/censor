@@ -1,0 +1,11 @@
+# @package _global_
+# Reproduces configs_joint_biggan_fedcola_cifar100_mm_img_txt.yml exactly from the clean groups (except the path keys output_dir /
+# model_load_dir, owned by paths=). Proof: tests/config/test_groups_reproduce_floors.py.
+defaults:
+  - override /targets: cifar100_mm
+  - override /attack: base_joint_biggan
+run:
+  flat:
+    exp_name: ex1_joint_biggan_fedcola_cifar100_img_txt
+override:
+  dcba: {mode: gaussian, peak_layer: 13, sigma: 3, total: 13000}   # fitted: regenerates the committed steps list exactly

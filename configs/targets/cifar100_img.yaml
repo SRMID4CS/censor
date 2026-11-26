@@ -1,0 +1,13 @@
+# targets = cifar100_img — unimodal image client, CIFAR-100 (unimodal baselines; run loop variant mm). Ids 10..19.
+name: cifar100_img
+flat:
+  model: FedCola_IMG
+  dataset: CIFAR100
+  target_id: 10
+  target_id_increment: 1
+  num_exp: 10
+cli:
+  --seq_len: 10
+cli_list:
+  --modalities: [img]
+  --Ks: ["1"]

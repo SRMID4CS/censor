@@ -1,0 +1,13 @@
+# attack = ig_mmgia — IG + MMGIA quality-weighted CLIP fusion (Table C2). Budget mandatory, see attack/ig.yaml.
+defaults:
+  - base_joint_ganfree
+  - _self_
+name: ig_mmgia
+flat:
+  img_max_iterations: ${attack.budget.img_max_iterations}
+  txt_max_iterations: ${attack.budget.txt_max_iterations}
+# MANDATORY (OWNER): a ??? placed directly under flat: would NOT clear the base value (an OmegaConf merge never
+# lets ??? overwrite a set value), so the budget lives under attack.budget, which the base lacks.
+budget:
+  img_max_iterations: ???
+  txt_max_iterations: ???

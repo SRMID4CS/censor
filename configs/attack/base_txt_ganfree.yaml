@@ -1,0 +1,40 @@
+# GENERATED-FROM: configs_gan_free_fedcola_coco_txt.yml
+name: base_txt_ganfree
+variant: mm
+flat:
+  Introduction: GAN-free methods for gradient inversion attack.
+  optim: GAN_free
+  cost_fn: sim_cmpr0
+  set_seed: 1
+  indices: def
+  weights: equal
+  init: randn
+  init_text: randn
+  restarts: 4
+  num_images: 1
+  lr: 0.1
+  total_variation: -1
+  image_norm: 0
+  group_lazy: 0
+  bn_stat: 0
+  max_iterations: 10000
+  use_saved_models: false
+  save_intermediate_at_img: -1
+  save_intermediate_at_txt: 100
+  save_model: false
+  gias_lr: 1.0e-05
+  generative_model: ''
+  gen_dataset: ImageNet64
+  geiping: true
+  yin: false
+  train_epochs: 1
+  our_num_tries: 10
+  defense_method: None
+  defense_setting: {noise: None, clipping: None, compression: None, representation: None, orthogonal: null}
+  ckpt: None
+  lr_same_pace: false
+  CLIP_loss: -1
+  patch_prior: -1
+  init_ys: rand
+  stop_at_text_perf_match: false
+  skip_model_training: true

@@ -1,7 +1,15 @@
 # @package _global_
-# Golden run G3 — IG / MMGIA GAN-free joint (two optimisers), FedCola-d6, CIFAR-100. Budget shrunk.
-legacy_base: configs_joint_fedcola_cifar100_mm_img_txt
+# Golden run G3 — IG + MMGIA (the committed joint GAN-free floor), FedCola-d6, CIFAR-100.
+# Budget shrunk for a CPU capture; reproduces golden/G3_joint_ganfree_cifar_mmgia/config.yml exactly (test_adapter_equality.py).
+defaults:
+  - override /model: fedcola_d6
+  - override /targets: cifar100_mm
+  - override /attack: base_joint_ganfree
+run:
+  flat:
+    exp_name: ex1_joint_FedCola_cifar100_img_txt      # recorded
 override:
+  model_load_dir: /home/ubuntu/mnt-disk/repos/FedCola/results/FedCola/FedCola_250805_023340   # recorded; read only when use_saved_models: true
   img_max_iterations: 6
   txt_max_iterations: 6
   num_exp: 1

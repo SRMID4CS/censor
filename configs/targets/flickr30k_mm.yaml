@@ -1,0 +1,17 @@
+# targets = flickr30k_mm — multimodal client, Flickr30k image + caption. Attacked ids 10, 20, ..., 100.
+name: flickr30k_mm
+flat:
+  model: FedCola_IMG_TXT
+  dataset: Flickr30k
+  target_id: 10
+  target_id_increment: 10
+  num_exp: 10                     # paper: 10 samples per dataset (l.935)
+  unrelated_target_offset: -1
+cli:
+  --seq_len: 20
+cli_list:
+  --modalities: [img, txt, img+txt, img+txt]   # FedCola client types; Ks = clients per type
+  --Ks: ["1", "1", "1"]
+dcba:
+  peak_layer: 7                   # paper l.1267
+  sigma: 5                        # l.1306; the d6 table favours sigma=3 for Flickr30k (l.1319) — OWNER: confirm

@@ -1,0 +1,5 @@
+# model = fedcola_d12 — FedCola with 12 transformer blocks ("FedCola-d12", paper l.388, 935). --pretrained: see B13.
+name: fedcola_d12
+cli:
+  --model_name: mome_small_patch16
+  --pretrained: true

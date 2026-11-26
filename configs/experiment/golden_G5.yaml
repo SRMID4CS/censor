@@ -1,13 +1,20 @@
 # @package _global_
-# Golden run G5 — GAN-free joint on Flickr30k (loader path), FedCola-d6, synthetic fixture.
-legacy_base: configs_joint_fedcola_flickr_mm_img_txt
+# Golden run G5 — IG + MMGIA on the synthetic Flickr30k layout fixture.
+# Budget shrunk for a CPU capture; reproduces golden/G5_joint_ganfree_flickr_fixture/config.yml exactly (test_adapter_equality.py).
+defaults:
+  - override /model: fedcola_d6
+  - override /targets: flickr30k_mm
+  - override /attack: base_joint_ganfree
+run:
+  flat:
+    exp_name: ex1_joint_FedCola_flickr_img_txt      # recorded
 override:
+  model_load_dir: /home/ubuntu/mnt-disk/repos/FedCola/results/FedCola/FedCola_250805_023340   # recorded; read only when use_saved_models: true
   img_max_iterations: 4
   txt_max_iterations: 4
   num_exp: 1
   restarts: 1
 _meta:
   cli:
-    --seq_len: 20
     --data_path: golden/fixtures/data/
     --reduce_samples: 24          # Flickr raises if reduce_samples > train size (fixture has 24)

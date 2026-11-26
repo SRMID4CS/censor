@@ -1,0 +1,6 @@
+# attack = gifd_mmgia — GIFD image (BigGAN-deep-256 intermediate search) + GAN-free text + MMGIA quality-weighted CLIP
+# fusion. This IS the committed joint BigGAN floor (base_joint_biggan), uniform DCBA (1000 per layer, i_total 13000).
+defaults:
+  - base_joint_biggan
+  - _self_
+name: gifd_mmgia

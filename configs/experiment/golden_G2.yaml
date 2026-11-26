@@ -1,7 +1,15 @@
 # @package _global_
-# Golden run G2 — GIFD + MMGIA quality fusion (committed CLIP state), FedCola-d6, CIFAR-100. Budget shrunk.
-legacy_base: configs_joint_biggan_fedcola_cifar100_mm_img_txt
+# Golden run G2 — GIFD + MMGIA quality fusion (the committed joint BigGAN floor), FedCola-d6, CIFAR-100.
+# Budget shrunk for a CPU capture; reproduces golden/G2_joint_biggan_cifar_mmgia/config.yml exactly (test_adapter_equality.py).
+defaults:
+  - override /model: fedcola_d6
+  - override /targets: cifar100_mm
+  - override /attack: base_joint_biggan
+run:
+  flat:
+    exp_name: ex1_joint_biggan_fedcola_cifar100_img_txt      # recorded
 override:
+  model_load_dir: /home/ubuntu/mnt-disk/results/fedcola/exp_name   # recorded; read only when use_saved_models: true
   dcba: {mode: uniform, total: 26}
   num_exp: 1
   restarts: 2

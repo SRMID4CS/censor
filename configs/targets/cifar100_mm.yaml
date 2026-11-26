@@ -1,0 +1,20 @@
+# targets = cifar100_mm — multimodal client, CIFAR-100 images + caption template ("a photo of a <class>").
+# Attacked ids: target_id + i * target_id_increment, i < num_exp  ->  10, 11, ..., 19.
+#   OWNER: EXPERIMENTS.md says validation indices 10, 20, ..., 100 for every dataset; the committed CIFAR floors use
+#   increment 1. Kept as committed (values from configs_joint_*fedcola_cifar100_mm_img_txt.yml).
+name: cifar100_mm
+flat:
+  model: FedCola_IMG_TXT          # client type
+  dataset: CIFAR100_MM
+  target_id: 10
+  target_id_increment: 1
+  num_exp: 10                     # paper: 10 samples per dataset (l.935)
+  unrelated_target_offset: -1     # > 0: pair image i with caption i+offset (unrelated-pair study F1)
+cli:
+  --seq_len: 10                   # caption length (= dummy caption rows; resolve_txt_shape checks it)
+cli_list:
+  --modalities: [img, txt, img+txt, img+txt]   # FedCola client types; Ks = clients per type
+  --Ks: ["1", "1", "1"]
+dcba:                             # paper calibration for CXGIA (attack=cxgia reads it)
+  peak_layer: 13                  # "layer 13 for CIFAR-100" (paper l.1267)
+  sigma: 5                        # "moderate concentration (sigma=5) generally" (l.1306); OWNER: confirm per dataset

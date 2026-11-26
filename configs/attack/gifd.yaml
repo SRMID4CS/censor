@@ -1,0 +1,8 @@
+# attack = gifd — GIFD image + GAN-free text, no cross-modal term (Table C3 / E1). Uniform 1000 iterations per layer
+# (the conventional GIFD budget, paper l.1245).
+defaults:
+  - base_joint_biggan
+  - _self_
+name: gifd
+flat:
+  CLIP_fused_loss: -1

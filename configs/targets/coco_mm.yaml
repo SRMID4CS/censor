@@ -1,0 +1,17 @@
+# targets = coco_mm — multimodal client, MS-COCO image + caption. Attacked ids 10, 20, ..., 100.
+name: coco_mm
+flat:
+  model: FedCola_IMG_TXT
+  dataset: Coco
+  target_id: 10
+  target_id_increment: 10
+  num_exp: 10                     # paper: 10 samples per dataset (l.935)
+  unrelated_target_offset: -1
+cli:
+  --seq_len: 20
+cli_list:
+  --modalities: [img, txt, img+txt, img+txt]   # FedCola client types; Ks = clients per type
+  --Ks: ["1", "1", "1"]
+dcba:
+  peak_layer: 7                   # "layer 7 as l_p for the COCO and Flickr30k datasets" (paper l.1267)
+  sigma: 5                        # l.1306; the d6 table favours sigma=7 for COCO (l.1318) — OWNER: confirm

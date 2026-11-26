@@ -1,0 +1,14 @@
+# targets = coco_txt — unimodal text client, MS-COCO captions (run loop variant mm). Ids 10, 20, ..., 100.
+# The client list is the full multimodal one, as the committed text wrapper (run-mm-txt.sh) passes it.
+name: coco_txt
+flat:
+  model: FedCola_TXT
+  dataset: Coco_txt
+  target_id: 10
+  target_id_increment: 10
+  num_exp: 10
+cli:
+  --seq_len: 20
+cli_list:
+  --modalities: [img, txt, img+txt, img+txt]   # FedCola client types; Ks = clients per type
+  --Ks: ["1", "1", "1"]

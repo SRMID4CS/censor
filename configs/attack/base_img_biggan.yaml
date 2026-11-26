@@ -1,0 +1,56 @@
+# GENERATED-FROM: configs_biggan_fedcola_cifar100_img.yml
+name: base_img_biggan
+variant: mm
+flat:
+  Introduction: Attacks with BigGAN.
+  optim: GAN_based
+  cost_fn: sim_cmpr0
+  set_seed: 123
+  indices: def
+  weights: equal
+  init: randn
+  init_text: randn
+  restarts: 4
+  init_ys: optim
+  num_images: 1
+  lr: 0.03
+  total_variation: 0.0001
+  bn_stat: 0
+  image_norm: 1.0e-06
+  group_lazy: 0
+  patch_prior: 1.0e-05
+  CLIP_loss: -1
+  max_iterations: 100
+  use_saved_models: false
+  save_model: false
+  save_intermediate_at_img: 2000
+  save_intermediate_at_txt: -1
+  stop_at_text_perf_match: false
+  gias_iterations: 8000
+  gias_lr: 1.0e-05
+  generative_model: BigGAN
+  gen_dataset: ImageNet64
+  gifd: true
+  gias: false
+  ggl: false
+  lr_io: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+  start_layer: 0
+  end_layer: 13
+  project: true
+  do_project_gen_out: true
+  do_project_noises: false
+  do_project_latent: false
+  max_radius_gen_out: [1000, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500]
+  max_radius_noises: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+  max_radius_latent: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+  ckpt: None
+  lr_same_pace: false
+  train_epochs: 1
+  our_num_tries: 10
+  defense_method: None
+  defense_setting: {noise: null, clipping: null, compression: null, representation: null, orthogonal: null}
+  KLD: 0.1
+  cma_budget: 800
+  num_sample: 50
+  dcba: {mode: uniform, total: 13000}
+  skip_model_training: true

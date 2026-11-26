@@ -1,18 +1,18 @@
 # @package _global_
-# Golden run G10 — unimodal text client, GAN-free, synthetic COCO fixture. Characterises the B18
-# UnboundLocalError crash (the run is expected to fail; the golden records that exception).
-legacy_base: configs_gan_free_fedcola_coco_txt
+# Golden run G10 — unimodal text client on the COCO fixture (variant mm); records the B18 UnboundLocalError by design.
+# Budget shrunk for a CPU capture; reproduces golden/G10_mm_ganfree_coco_txt_fixture/config.yml exactly (test_adapter_equality.py).
+defaults:
+  - override /model: fedcola_d6
+  - override /targets: coco_txt
+  - override /attack: base_txt_ganfree
+run:
+  flat:
+    exp_name: ex1_FedCola_coco_txt      # recorded
 override:
+  model_load_dir: /home/ubuntu/mnt-disk/results/fedcola/exp_name   # recorded; read only when use_saved_models: true
   max_iterations: 4
   num_exp: 1
   restarts: 1
-  _add_CLIP_loss: -1
-  _add_patch_prior: -1
-  _add_init_ys: rand
-  _add_stop_at_text_perf_match: false
-  _add_skip_model_training: true
 _meta:
-  variant: mm
   cli:
-    --seq_len: 20
     --data_path: golden/fixtures/data/

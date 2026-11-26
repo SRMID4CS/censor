@@ -1,0 +1,9 @@
+# @package _global_
+# Reproduces configs_gan_free_fedcola_coco_txt.yml exactly from the clean groups (except the path keys output_dir /
+# model_load_dir, owned by paths=). Proof: tests/config/test_groups_reproduce_floors.py.
+defaults:
+  - override /targets: coco_txt
+  - override /attack: base_txt_ganfree
+run:
+  flat:
+    exp_name: ex1_FedCola_coco_txt

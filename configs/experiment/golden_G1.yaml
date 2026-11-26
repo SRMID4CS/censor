@@ -1,8 +1,15 @@
 # @package _global_
-# Golden run G1 — CXGIA (GIFD image + GAN-free text), confidence fusion + global_min schedule, FedCola-d6,
-# CIFAR-100. Budget shrunk to steps=[2]*13, 2 restarts, 1 target. Mirrors tests/golden/golden_set.yaml::G1.
-legacy_base: configs_joint_biggan_fedcola_cifar100_mm_img_txt
+# Golden run G1 — CXGIA-style (GIFD image + GAN-free text), confidence fusion + global_min schedule, FedCola-d6, CIFAR-100.
+# Budget shrunk for a CPU capture; reproduces golden/G1_joint_biggan_cifar_cwsf/config.yml exactly (test_adapter_equality.py).
+defaults:
+  - override /model: fedcola_d6
+  - override /targets: cifar100_mm
+  - override /attack: base_joint_biggan
+run:
+  flat:
+    exp_name: ex1_joint_biggan_fedcola_cifar100_img_txt      # recorded
 override:
+  model_load_dir: /home/ubuntu/mnt-disk/results/fedcola/exp_name   # recorded; read only when use_saved_models: true
   dcba: {mode: uniform, total: 26}      # -> steps = [2]*13
   num_exp: 1
   restarts: 2

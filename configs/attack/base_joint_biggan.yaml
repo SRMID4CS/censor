@@ -1,0 +1,76 @@
+# GENERATED-FROM: configs_joint_biggan_fedcola_cifar100_mm_img_txt.yml, configs_joint_biggan_fedcola_coco_mm_img_txt.yml, configs_joint_biggan_fedcola_flickr_mm_img_txt.yml
+name: base_joint_biggan
+variant: joint
+flat:
+  Introduction: Attacks with BigGAN.
+  optim: joint
+  img_lr: 0.03
+  txt_lr: 0.1
+  img_recon_method: GAN_based
+  txt_recon_method: GAN_free
+  img_indices: fedcola_img_block_img_emb
+  txt_indices: fedcola_txt_block_txt_emb
+  img_max_iterations: 10
+  txt_max_iterations: 30000
+  img_convergence_threshold: 0.5
+  txt_convergence_threshold: 0.5
+  cost_fn: sim_cmpr0
+  set_seed: 123
+  indices: def
+  weights: equal
+  init: randn
+  init_text: randn
+  restarts: 4
+  init_ys: optim
+  num_images: 1
+  lr: 0.03
+  total_variation: 0.0001
+  bn_stat: 0
+  image_norm: 1.0e-06
+  group_lazy: 0
+  patch_prior: 1.0e-05
+  CLIP_loss: -1
+  CLIP_fused_loss: 0.01
+  CLIP_confidence_loss: -1
+  CLIP_confidence_schedule: false
+  CLIP_confidence_alpha: 2.0
+  CLIP_conf_shed_decay: exponential
+  CLIP_confidence_bell_k: 4.0
+  CLIP_confidence_temp: 1.0
+  CLIP_convergence_threshold: 0.5
+  max_iterations: 2000
+  use_saved_models: false
+  save_model: false
+  skip_model_training: true
+  save_intermediate_at_img: 2000
+  save_intermediate_at_txt: 100
+  stop_at_text_perf_match: false
+  gias_iterations: 8000
+  gias_lr: 1.0e-05
+  generative_model: BigGAN
+  gen_dataset: ImageNet64
+  gifd: true
+  gias: false
+  ggl: false
+  geiping: false
+  yin: false
+  lr_io: [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]
+  start_layer: 0
+  end_layer: 13
+  project: true
+  do_project_gen_out: true
+  do_project_noises: false
+  do_project_latent: false
+  max_radius_gen_out: [1000, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500]
+  max_radius_noises: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+  max_radius_latent: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
+  ckpt: None
+  lr_same_pace: false
+  train_epochs: 1
+  our_num_tries: 10
+  defense_method: None
+  defense_setting: {noise: null, clipping: null, compression: null, representation: null, orthogonal: null}
+  KLD: 0.1
+  cma_budget: 800
+  num_sample: 50
+  dcba: {mode: uniform, total: 13000}

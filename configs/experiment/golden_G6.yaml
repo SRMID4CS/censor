@@ -1,18 +1,15 @@
 # @package _global_
-# Golden run G6 — unimodal image client, GAN-free (geiping), FedCola-d6, CIFAR-100. run_mm_rec.py.
-# _add_* keys are absent from the committed floor (ledger B31) and added explicitly.
-legacy_base: configs_gan_free_fedcola_cifar100_img
+# Golden run G6 — unimodal image client, GAN-free (geiping), FedCola-d6, CIFAR-100 (run loop variant mm).
+# Budget shrunk for a CPU capture; reproduces golden/G6_mm_ganfree_cifar_img/config.yml exactly (test_adapter_equality.py).
+defaults:
+  - override /model: fedcola_d6
+  - override /targets: cifar100_img
+  - override /attack: base_img_ganfree
+run:
+  flat:
+    exp_name: ex1_FedCola_cifar100_img      # recorded
 override:
+  model_load_dir: /home/ubuntu/mnt-disk/results/fedcola/exp_name   # recorded; read only when use_saved_models: true
   max_iterations: 6
   num_exp: 1
   restarts: 2
-  _add_CLIP_loss: -1
-  _add_stop_at_text_perf_match: false
-  _add_skip_model_training: true
-_meta:
-  variant: mm
-  cli:
-    --seq_len: 10
-  cli_list:
-    --modalities: [img]
-    --Ks: ["1"]

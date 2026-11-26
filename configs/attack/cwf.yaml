@@ -1,0 +1,9 @@
+# attack = cwf — GIFD + confidence-weighted CLIP fusion, no scheduling (Table E3).
+defaults:
+  - base_joint_biggan
+  - _self_
+name: cwf
+flat:
+  CLIP_fused_loss: -1
+  CLIP_confidence_loss: 0.01      # lambda_cross^(0); not stated in the paper (committed value) — OWNER
+  CLIP_confidence_schedule: false

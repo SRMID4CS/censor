@@ -1,14 +1,16 @@
 # @package _global_
-# Golden run G8 — full-ResNet18 victim (img blocks skipped, None->0 grads, patch size 8), GAN-free joint,
-# CIFAR-100. torchvision ResNet weights are not cached locally, so --pretrained is omitted (as in the scripts).
-legacy_base: configs_joint_fedcola_cifar100_mm_img_txt
+# Golden run G8 — IG + MMGIA on the full-ResNet-18 image backbone victim, CIFAR-100.
+# Budget shrunk for a CPU capture; reproduces golden/G8_joint_ganfree_cifar_resnet18_full/config.yml exactly (test_adapter_equality.py).
+defaults:
+  - override /model: resnet18_full
+  - override /targets: cifar100_mm
+  - override /attack: base_joint_ganfree
+run:
+  flat:
+    exp_name: ex1_joint_FedCola_cifar100_img_txt      # recorded
 override:
+  model_load_dir: /home/ubuntu/mnt-disk/repos/FedCola/results/FedCola/FedCola_250805_023340   # recorded; read only when use_saved_models: true
   img_max_iterations: 4
   txt_max_iterations: 4
   num_exp: 1
   restarts: 1
-_meta:
-  cli:
-    --model_name: mome_resnet18_full
-    --seq_len: 10
-    --pretrained: false

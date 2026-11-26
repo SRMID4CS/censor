@@ -1,0 +1,14 @@
+# attack = cxgia — the full method: GIFD + CWSF + DCBA (Table C4). The DCBA peak / bandwidth come from the targets
+# preset (targets.dcba: the paper's per-dataset calibration); i_total = 13000, the GIFD budget (l.1245: DCBA
+# "redistributes a fixed optimisation budget ... without using additional compute").
+#   ablation D1: attack.flat.dcba.peak_layer=1|7|13      ablation D2: attack.flat.dcba.sigma=3|5|7
+defaults:
+  - cwsf
+  - _self_
+name: cxgia
+flat:
+  dcba:
+    mode: gaussian
+    total: 13000
+    peak_layer: ${targets.dcba.peak_layer}
+    sigma: ${targets.dcba.sigma}

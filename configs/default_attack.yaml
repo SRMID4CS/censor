@@ -1,30 +1,40 @@
-# default_attack — root config for the multimodal gradient-inversion attack (Phase-1 Hydra entry).
+# default_attack — root config of the multimodal gradient-inversion attack (scripts/run_attack.py).
 #
-# Axes (orthogonal groups): paths=<local_wsl|aws_g6>, and an experiment= preset that pins the victim,
-# dataset/client, method and budget. During the practices migration the *values* come from a committed flat
-# config named by `legacy_base`, overlaid with the clean deltas under `override:` (see
-# docs/PHASE1_REFACTOR_PLAN.md §1.2 and src/config/legacy.py). This default composes the CXGIA setting on
-# FedCola-d6 / CIFAR-100; pick a reproducible run with `experiment=golden_G1` etc.
+# Orthogonal groups, each owning its own keys (src/config/legacy.py enforces one owner per key):
+#   paths=   local_wsl | aws_g6                      data / output roots (env vars CENSOR_DATA_ROOT, CENSOR_OUTPUT_ROOT)
+#   model=   fedcola_d6 | fedcola_d12 | resnet18_full                       the victim
+#   targets= cifar100_mm | coco_mm | flickr30k_mm | cifar100_img | coco_txt  client type, dataset, attacked ids, seq_len
+#   attack=  ig | ig_mmgia | gifd | gifd_mmgia | cwf | cwsf | cxgia | msgi   the method (paper presets)
+#            base_*                                                          the committed floors they derive from
+#   experiment= golden_G<n> | floor/<committed yaml stem>                    reproducible fixed runs
 #
+#   python scripts/run_attack.py model=fedcola_d6 targets=coco_mm attack=cxgia
+#   python scripts/run_attack.py paths=aws_g6 model=fedcola_d12 targets=cifar100_mm attack=gifd
+#   python scripts/run_attack.py targets=coco_mm attack=ig attack.budget.img_max_iterations=13000 attack.budget.txt_max_iterations=13000
 #   python scripts/run_attack.py experiment=golden_G1
-#   python scripts/run_attack.py paths=aws_g6 experiment=cxgia_cifar_d6
 #
-# CALIBRATE DCBA FIRST for a new dataset: the (peak_layer, sigma) in an attack preset are not universal.
+# Any flat key can be changed with  attack.flat.<key>=...  (or targets.flat.<key>, ...); an experiment preset uses
+# `override:` (unknown keys are rejected). Values marked ??? are owner-mandatory and must be given.
+# CALIBRATE DCBA FIRST for a new dataset: targets.dcba (peak_layer, sigma) is the paper's per-dataset choice.
 defaults:
   - _self_
   - paths: local_wsl
-  - experiment: _none          # last = highest priority: a run preset overrides the base below
+  - model: fedcola_d6
+  - targets: cifar100_mm
+  - attack: gifd_mmgia
+  - experiment: _none          # last = highest priority: a run preset may override any group
 
-# Which committed flat config supplies the value floor (overridden by the experiment preset).
-legacy_base: configs_joint_biggan_fedcola_cifar100_mm_img_txt
+run:
+  flat:
+    exp_name: ${attack.name}_${targets.name}_${model.name}
 
-# Clean deltas overlaid on the floor. `dcba:` becomes `steps`; `_add_<key>` adds a key the floor lacks.
+# Experiment-level deltas on the composed flat config (`dcba:` becomes `steps`; `_add_<key>` adds a key).
 override: {}
 
-# FedCola CLI tokens shared by every run (see tests/golden/golden_set.yaml cli_preset). Per-run flags
-# (--model_name, --seq_len, --pretrained, --modalities, --Ks) are set by the experiment preset.
+# FedCola CLI tokens shared by every run (federation setup of the victim; see tests/golden/golden_set.yaml cli_preset).
+# The victim (--model_name, --pretrained) comes from model=, the client (--seq_len, --modalities, --Ks) from targets=,
+# --data_path from paths=.
 _meta:
-  variant: joint                    # run-loop variant: joint (was run_joint_mm_rec.py) | mm (was run_mm_rec.py)
   cli:
     --exp_name: golden
     --shared_param: attn
@@ -61,9 +71,3 @@ _meta:
     --eval_batch_size: 512
     --reduce_samples: 1000
     --dropout: 0.0
-    --model_name: mome_small_patch16_depth6
-    --seq_len: 10
-    --pretrained: true
-  cli_list:
-    --modalities: [img, txt, img+txt, img+txt]
-    --Ks: ["1", "1", "1"]

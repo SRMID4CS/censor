@@ -1,10 +1,16 @@
 # @package _global_
-# paths = local_wsl — data and output roots for local WSL development (RTX 5070 Ti).
+# paths = local_wsl — roots for local WSL development (RTX 5070 Ti). Override with env vars, never by editing code.
 #
-# These feed the FedCola CLI (`--data_path`) and the run folder. They do NOT change the config dict's own
-# `data_path` key (which the committed floor sets, used only for the torchvision CIFAR root); the COCO/Flickr
-# loaders read the CLI value. Swap for paths/aws_g6.yaml on the L4 box.
+#   CENSOR_DATA_ROOT    FedCola --data_path (COCO / Flickr30k loaders read it)      default: N/A/
+#   CENSOR_OUTPUT_ROOT  run folders are <root>/<exp_name>_..._<timestamp>/           default: outputs (repo-relative)
+#
+# The flat `data_path` key (torchvision CIFAR root) keeps the committed value 'N/A'.
 _meta:
   cli:
-    --data_path: N/A/            # CIFAR: torchvision root is '.'/N/A; COCO/Flickr override per-run
-  output_root: /mnt/d/repos/censor/outputs
+    --data_path: ${oc.env:CENSOR_DATA_ROOT,N/A/}
+paths:
+  output_root: ${oc.env:CENSOR_OUTPUT_ROOT,outputs}
+  flat:
+    output_dir: ${paths.output_root}
+    model_load_dir: ${paths.output_root}/fedcola_models     # read only when use_saved_models: true
+    data_path: N/A

@@ -1,0 +1,12 @@
+# attack = msgi — the MSGI pre-study (Tables MSGI-image / MSGI-text): GAN-free, no latent or cross-modal prior
+# (Eq. mm_geiping), "5000 iterations for image modality and 1000 iterations for text" (paper l.974).
+# Pick the isolated subsets:  attack.flat.img_indices=def|fedcola_img_emb|fedcola_img_block|fedcola_img_block_img_emb
+#                             attack.flat.txt_indices=def|fedcola_txt_emb|fedcola_txt_block|fedcola_txt_block_txt_emb
+defaults:
+  - base_joint_ganfree
+  - _self_
+name: msgi
+flat:
+  CLIP_fused_loss: -1
+  img_max_iterations: 5000
+  txt_max_iterations: 1000

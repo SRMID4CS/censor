@@ -1,0 +1,19 @@
+# attack = ig — GAN-free image + GAN-free text, no cross-modal term (Table C1). The joint loop runs
+# max(img_max_iterations, txt_max_iterations) iterations (MultimodalJointGradientReconstructor.__init__).
+# The committed floor's budget (20 / 20) is a smoke value and the paper does not state the IG budget, so it is
+# MANDATORY here:  attack.budget.img_max_iterations=<n> attack.budget.txt_max_iterations=<n>   (OWNER; the paper's
+# fairness rule, l.318, suggests matching GIFD's i_total = 13000).
+# set_seed is null in the floor: the victim is drawn from the unseeded global RNG (ledger B32, fixed in Phase 2).
+defaults:
+  - base_joint_ganfree
+  - _self_
+name: ig
+flat:
+  CLIP_fused_loss: -1
+  img_max_iterations: ${attack.budget.img_max_iterations}
+  txt_max_iterations: ${attack.budget.txt_max_iterations}
+# MANDATORY (OWNER): a ??? placed directly under flat: would NOT clear the base value (an OmegaConf merge never
+# lets ??? overwrite a set value), so the budget lives under attack.budget, which the base lacks.
+budget:
+  img_max_iterations: ???
+  txt_max_iterations: ???

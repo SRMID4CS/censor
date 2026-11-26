@@ -1,0 +1,10 @@
+# attack = cwsf — GIFD + confidence-weighted, scheduled CLIP fusion (CWSF, Eq. dynamic-conf-schedule), uniform budget
+# (Table E4). The schedule uses the weakest modality's confidence (global_min, paper l.572).
+defaults:
+  - base_joint_biggan
+  - _self_
+name: cwsf
+flat:
+  CLIP_fused_loss: -1
+  CLIP_confidence_loss: 0.01      # lambda_cross^(0) — OWNER (not stated in the paper)
+  CLIP_confidence_schedule: global_min
