@@ -77,6 +77,20 @@ def _git(*args: str) -> str:
         return "nogit"
 
 
+def resolve_run_attack(run: dict, run_dir: Path) -> dict:
+    """Hydra path: the child runs scripts/run_attack.py with the run's preset. The parent writes config.yml
+    from the same composition (compose + to_legacy) so the verifier compares what the child will read."""
+    sys.path.insert(0, str(PROJECT_ROOT))
+    from src.config import compose_attack, to_legacy
+    token = run["name"].split("_")[0]
+    overrides = [f"experiment=golden_{token}", f"+override.output_dir={run_dir / 'out'}"]
+    flat, _ = to_legacy(compose_attack(overrides=overrides))
+    (run_dir / "config.yml").write_text(yaml.dump(flat), encoding="utf-8")
+    return {"name": run["name"], "covers": run.get("covers", ""), "entry": "scripts/run_attack.py",
+            "via": "run_attack", "config_path": str(run_dir / "config.yml"),
+            "argv": ["scripts/run_attack.py", *overrides]}
+
+
 def resolve_run(gset: dict, run: dict, run_dir: Path) -> dict:
     """Merge defaults + run fields, write config.yml, and build argv exactly like the run-*.sh wrappers."""
     fields = {**gset["defaults"], **{k: v for k, v in run.items() if k not in ("overrides", "add_keys", "cli_set")}}
@@ -303,6 +317,9 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=PROJECT_ROOT / "golden")
     ap.add_argument("--runs", default="", help="comma-separated run names (default: all)")
     ap.add_argument("--timeout", type=int, default=7200, help="seconds per run")
+    ap.add_argument("--via", choices=("legacy", "run_attack"), default="legacy",
+                    help="legacy: run the entry script named in golden_set.yaml (shell-wrapper path); "
+                         "run_attack: compose configs/experiment/golden_G<n>.yaml and run scripts/run_attack.py")
     ap.add_argument("--_child", type=Path, help=argparse.SUPPRESS)
     a = ap.parse_args()
     if a._child:
@@ -321,7 +338,7 @@ def main() -> None:
             raise SystemExit(f"{run_dir} exists and is not empty — golden captures are never overwritten; "
                              "choose another --out or remove that exact directory yourself")
         run_dir.mkdir(parents=True, exist_ok=True)
-        spec = resolve_run(gset, run, run_dir)
+        spec = resolve_run(gset, run, run_dir) if a.via == "legacy" else resolve_run_attack(run, run_dir)
         import torch  # parent-side, for provenance only
         spec.update(git=git, torch=torch.__version__, python=platform.python_version(),
                     host=platform.node(), threads=NUM_THREADS, env=DETERMINISM_ENV)
