@@ -17,6 +17,11 @@ originals (proved by scripts/verify_refactor_equivalence.py on the golden set). 
 are ledgered in ROADMAP.md and deliberately NOT fixed here (Phase 2).
 
 Callers: run_joint_mm_rec.py (variant='joint'), run_mm_rec.py (variant='mm'), scripts/run_attack.py.
+
+Step 4 (after generation): the `--model_name` substring patch-size rule and the dataset-name dummy-caption
+shape `(10|20, 384)` are replaced by src/models/resolve.py (values read from the victim, returned only when
+equal to the legacy rule, else legacy + WARNING), and the preflight gates of src/attack/gates.py run after the
+victim and the generator are built.
 """
 import os
 
@@ -56,6 +61,11 @@ from utils.text_utils import de_embed_text
 from transformers import BertTokenizer
 
 import evaluate
+
+# Phase-1 step 4: geometry read from the victim/generator + preflight gates (pure reads, no RNG)
+from src.models.resolve import resolve_patch_size, resolve_txt_shape
+from src.attack.gates import (assert_batch_size_one, assert_generator_geometry, assert_subsets_nonempty,
+                              assert_victim_input_size)
 
 
 def init_logger(output_dir, log_level=logging.INFO):
@@ -214,15 +224,10 @@ def run(args, variant='joint'):
 
     # logger.info("Model loaded: {}".format(model))
 
-    if '8' in args.model_name:
-        args.patch_size = 8
-    elif '16' in args.model_name:
-        args.patch_size = 16
-    elif '32' in args.model_name:
-        args.patch_size = 32
-    else:
-        args.patch_size = 16
-        logger.warning("Patch size not set, using default 16.")
+    # Step 4: read from the victim; equals the old --model_name substring rule on every current config
+    args.patch_size = resolve_patch_size(model, args.model_name, logger)
+    assert_batch_size_one(config, logger)
+    assert_subsets_nonempty(model, config, variant, logger)
 
     # try:
     #     log_model_dropout_rates(model, logger)
@@ -625,6 +630,7 @@ def run(args, variant='joint'):
 
                 if G is None:
                     G = rec_machine.G
+                assert_generator_geometry(rec_machine.G, config, logger)
 
                 if variant != 'joint':  # run_mm_rec.py only
                     if config['model'] == 'FedCola_IMG_TXT':
@@ -634,10 +640,9 @@ def run(args, variant='joint'):
                         labels_to_support = labels
                         logger.info("Real labels:{}".format(labels))
 
-                if 'CIFAR' in config['dataset'] or 'Cifar' in config['dataset'] or 'cifar' in config['dataset']:
-                    txt_shape = (10, 384)
-                else:
-                    txt_shape = (20, 384)
+                # Step 4: (seq_len, embed_dim) from the victim; equals the old dataset-name rule on every current config
+                txt_shape = resolve_txt_shape(model, args.seq_len, config['dataset'], logger)
+                assert_victim_input_size(model, input_shape, logger)
 
                 result = rec_machine.reconstruct(input_gradient, None if variant == 'joint' else labels_to_support, img_shape=input_shape, dryrun=iter_dryrun, txt_shape=txt_shape)
                 if iter_dryrun:
@@ -671,10 +676,7 @@ def run(args, variant='joint'):
                     labels_to_support = labels
                     logger.info("Real labels:{}".format(labels))
 
-                if 'CIFAR' in config['dataset'] or 'Cifar' in config['dataset'] or 'cifar' in config['dataset']:
-                    txt_shape = (10, 384)
-                else:
-                    txt_shape = (20, 384)
+                txt_shape = resolve_txt_shape(model, args.seq_len, config['dataset'], logger)
 
                 result = rec_machine.reconstruct(input_parameters, labels_to_support, img_shape=input_shape, dryrun=args.dryrun, txt_shape=txt_shape)
 
