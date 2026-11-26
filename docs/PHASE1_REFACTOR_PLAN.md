@@ -157,3 +157,33 @@ unknown keys.
 ## 5. Future (not in scope; already in `ROADMAP.md`)
 
 Ceiling rungs, unified metrics schema with `variant`, every ledger fix.
+
+## 6. As implemented (steps 1–3, 2026-11-26): deviations from this doc
+
+### 6.1 File map
+
+| Piece | Where |
+|---|---|
+| Hydra tree | `configs/default_attack.yaml`, `configs/paths/{local_wsl,aws_g6}.yaml`, `configs/experiment/{_none,golden_G1..G10}.yaml` |
+| Compose / adapter / DCBA / validation | `src/config/{compose,legacy,dcba,validate}.py` |
+| Shared run loop | `src/pipeline/attack_run.py` (generated; see its docstring) |
+| Hydra → run loop | `src/pipeline/hydra_run.py::run_flat`, `scripts/run_attack.py` |
+| Legacy entries | `run_joint_mm_rec.py`, `run_mm_rec.py` (shims, `main(variant=...)`) |
+| Tests | `tests/config/test_dcba.py` (T1), `test_adapter_equality.py` (T2), `test_validate.py` (T5) |
+| Capture via Hydra | `scripts/capture_golden.py --via run_attack` |
+
+### 6.2 Where the doc was wrong or incomplete
+
+| Doc said | Shipped | Why |
+|---|---|---|
+| §1.1: groups `model/`, `targets/`, `attack/` with nested keys | Composed keys stay **flat**; groups so far are `paths/` + `experiment/` presets. Values come from the committed YAML named by `legacy_base`, overlaid with `override:` deltas | Byte-identity of the config dict requires reproducing behaviourally irrelevant per-file quirks (e.g. `defense_setting` is `null` in some YAMLs and the string `"None"` in others, B29). Re-typing 70 keys per base into nested groups was the main risk; the floor + delta design makes T2 pass by construction. Value migration into clean `model/targets/attack` groups is a later Phase-1 step, each re-proven by T2 |
+| §1.2: `to_legacy` adapter | As planned, plus `override.dcba` → `steps` and `override._add_<key>` for keys a stale floor lacks (B31); an unknown `override` key raises | Keeps every B31 completion explicit and visible |
+| §1.4: validation of required keys per path | `validate_legacy_cfg` checks only a known `optim` and **non-empty `steps`/`lr_io` for GAN-based runs** | The legacy reconstructor backfills every `DEFAULT_CONFIG` key (`num_sample`, …), so requiring them rejected configs the code accepts (found when G6 failed validation). Empty `steps` is the one backfill that silently runs zero GIFD iterations |
+| §1.3: "verbatim move" of the body | Done by a **generator** (one-off script, not kept) that copies the source lines and applies six exact single-match edits; it aborts if an edit matches 0 or >1 times | Hand-copying ~720 lines is where a silent edit would slip in |
+| §1.3: mode key `pipeline.true_grad` | One `variant: joint` or `mm` covering all six differences; selected by `_meta.variant` | The six differences always travel together (they are the two scripts) |
+| `experiment=` selection | `experiment` is a defaults-list group (`_none` default), so `experiment=golden_G1` works without `+` | Usability; ordering `_self_ → paths → experiment` so a preset overrides the base |
+
+### 6.3 Proof
+
+T2 (config + argv identity) for all 10 golden runs; full captures `golden_step3_legacy/` (shims) and
+`golden_step3_hydra/` (`run_attack.py`) both verify `RESULT: IDENTICAL (10/10 runs)` against `golden/`.

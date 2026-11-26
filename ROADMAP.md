@@ -55,19 +55,66 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   (report: `golden_rerun/EQUIV_REPORT.txt`). G10 records the B18 `UnboundLocalError` at
   `reconstruction_algorithms.py:1004` as intended. Wall time per run 5–97 s. **Phase-0 exit gate met.**
 
+- **Phase-1 plan confirmed (owner, 2026-11-26):** P1-D1 = legacy entry scripts become thin shims over one
+  shared pipeline; P1-D2 = reconstructor module split is in Phase 1; B32 = give GAN-free runs an explicit
+  seed 123 in Phase 2.
+- **Phase-1 step 1 done (2026-11-26) — config tree + legacy adapter.** New, additive only; no attack-path
+  source changed (`git status`: only new `src/`, `configs/`, `tests/config/`), so the golden baseline is
+  preserved by construction (formal verifier runs at step 2). Added: `configs/` Hydra tree
+  (`default_attack.yaml`, `paths/{local_wsl,aws_g6}`, `experiment/golden_G1..G10`), `src/config/`
+  (`compose`, `legacy` adapter with `legacy_base`+`override`+`dcba`→`steps`, `dcba` generator, `validate`),
+  and tests. **T1** DCBA regeneration (all 15 committed lists, L1=0) and **T2** adapter equality
+  (compose `experiment=golden_G<n>` → `to_legacy` == `golden/G<n>/config.yml` + argv, all 10) pass.
+
+- **Phase-1 step 2 done (2026-11-26) — Hydra entry point + pipeline seam.** Added `scripts/run_attack.py`
+  (compose `configs/` → `to_legacy` → `validate_legacy_cfg` → run) and `src/pipeline/attack_run.py`
+  (`run_via_legacy`: step-2 seam that executes the *unchanged* legacy entry with the composed config; the
+  verbatim body extraction is step 3). Still additive — no attack-path source changed. `_meta.entry` picks
+  the legacy entry; `experiment` is now a defaults-list group (`experiment=golden_G1`, no `+`). Proof:
+  T2 gives config+argv identity for all 10; end-to-end, G1 (joint path) through `run_attack.py` reproduced
+  golden G1's `Best_first_12_layer_psnr` exactly, and G6 (unimodal `run_mm_rec` path) produced a
+  byte-identical `table_Metrics.csv`. `validate_legacy_cfg` narrowed to the one dangerous case (GAN-based
+  with empty `steps`/`lr_io`); reconstructor keys stay backfilled by the legacy `_validate_config`.
+
+- **Phase-1 step 3 done (2026-11-26) — one shared run loop; legacy entries are shims (P1-D1).**
+  `src/pipeline/attack_run.py` was *generated* from `run_joint_mm_rec.py@528f595` (imports, helpers, parser
+  and the `__main__` body copied verbatim; body → `run(args, variant)`), with the six places where
+  `run_mm_rec.py` differed put behind `variant` (`joint` | `mm`): the `optim: joint` config branch, the true
+  gradient (allow_unused + None→0 vs plain), the gradient norm, the reconstructor class, `labels_to_support`,
+  and the labels passed to `reconstruct()`. `run_joint_mm_rec.py` / `run_mm_rec.py` are now 13-line shims
+  (`main(variant=...)`); CLI and YAML unchanged, so all `run-*.sh` still work. `scripts/run_attack.py` now
+  calls the loop directly (`src/pipeline/hydra_run.run_flat`, no runpy); `_meta.entry` → `_meta.variant`.
+  `scripts/capture_golden.py --via run_attack` captures through the Hydra entry. The parser has one
+  definition (`attack_run.build_parser`, also used by T2). **Proof: `golden: 10/10 identical` via the legacy
+  shims (`golden_step3_legacy/`) and `10/10 identical` via `run_attack.py` (`golden_step3_hydra/`)** — model
+  weights, RNG digests, true gradients, inits, every loss value, results, CSVs and PNGs; G10 still records
+  the B18 `UnboundLocalError`. Tests: 24 passed.
+
 ### In progress
-- Phase-1 report `docs/PHASE1_REFACTOR_PLAN.md` — awaiting owner confirmation (P1-D1 shims, P1-D2 module
-  split). No Phase-1 code before that.
+- Phase-1 step 4: resolvers + preflight gates.
 
 ### Next tasks (ordered)
-1. Owner: confirm/adjust the Phase-1 plan; decide B32 (explicit seed for GAN-free runs) for Phase 2.
-2. Phase-1 step 1: `configs/` tree + `src/config/*` + adapter-equality and DCBA tests.
-3. Phase-1 step 2: shared pipeline + `scripts/run_attack.py`; golden through the new entry → IDENTICAL.
+1. Step 4: resolvers in the run loop — text dummy shape from `(seq_len, model.embed_dim)`, patch size from
+   the ViT patch embed (legacy substring value kept for ResNet victims, with a WARNING; B08 stays open),
+   BigGAN `z_dim` / classes / layer count from the generator — each asserted equal to today's hardcoded value;
+   gates: text length = position table, non-empty MSGI subsets, batch size 1 → IDENTICAL.
+2. Step 5: additive run records (resolved config snapshot, `runtime_report.json`, `target_selection.json`).
+3. Step 6 (P1-D2): split the paper-path parts of `reconstruction_algorithms.py` into `src/attack/*`, one
+   module per change, verbatim moves → IDENTICAL each.
 
 ### Commands that work now
+- `python -m pytest tests -q` → 24 passed (golden tooling 6, DCBA 2, adapter equality 10, validate 6).
+- `python scripts/run_attack.py experiment=golden_G1 +override.output_dir=/tmp/x` → runs G1 through the
+  Hydra entry; `python run_joint_mm_rec.py --config <yml> <flags>` → unchanged legacy CLI via the shim.
+- `python scripts/capture_golden.py --out <dir> --via run_attack` → captures the golden set through the Hydra
+  entry; verify with `scripts/verify_refactor_equivalence.py golden <dir>`.
 - `python scripts/capture_golden.py --out <dir>` then `python scripts/verify_refactor_equivalence.py golden <dir>`
-  → expect `RESULT: IDENTICAL (10/10 runs)` on unchanged code (≈ 7 min on CPU).
-- `python -m pytest tests -q` → 6 passed.
+  → `RESULT: IDENTICAL (10/10 runs)` on unchanged code (≈ 7 min on CPU).
+
+### Config/schema changes
+- Added (new, parallel to the untouched flat YAMLs): `configs/` Hydra tree; `override.dcba: {mode, total,
+  peak_layer, sigma}` as the single source of truth for GIFD `steps`; `override._add_<key>` to add a key a
+  stale committed floor lacks (B31).
 
 ### Phase-2 bug ledger
 

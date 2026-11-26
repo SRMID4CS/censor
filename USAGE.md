@@ -23,11 +23,20 @@ bash run-joint-flickr-biggan.sh    # configs_joint_biggan_fedcola_flickr_mm_img_
 bash run-joint-cifar.sh  ;  bash run-joint-coco.sh  ;  bash run-joint-flickr.sh
 # 3. Unimodal image client (IG / GIFD)
 bash run-cifar100-img.sh ;  bash run-cifar100-gen-img.sh ;  bash run-mm-img.sh ;  bash run-mm-gen-img.sh
-# 4. Golden baseline (Phase 0/1 of the migration) — CPU, deterministic
+# 4. Hydra entry (Phase 1) — same run loop as the wrappers; a run = one experiment preset + overrides
+python scripts/run_attack.py experiment=golden_G1 +override.output_dir=/tmp/g1    # a golden preset
+python scripts/run_attack.py experiment=golden_G1 paths=aws_g6 override.restarts=4 # change one knob
+# 5. Golden baseline (Phase 0/1 of the migration) — CPU, deterministic
 python scripts/make_synthetic_fixtures.py                 # COCO/Flickr layout fixtures (no real data)
 python scripts/capture_golden.py --out golden             # all runs in tests/golden/golden_set.yaml
 python scripts/verify_refactor_equivalence.py golden golden_rerun
+python scripts/capture_golden.py --out golden_hydra --via run_attack   # same set through the Hydra entry
 ```
+
+`run_joint_mm_rec.py` and `run_mm_rec.py` are thin shims over `src/pipeline/attack_run.py` (variants `joint`
+and `mm`); their CLI and YAML format are unchanged. In a Hydra config, `override.<key>` changes a flat key of
+the committed YAML named by `legacy_base`, `override.dcba: {mode: uniform|gaussian, total, peak_layer, sigma}`
+generates `steps`, and `_meta.cli.--<flag>` sets a FedCola flag.
 
 Known not to run today: text-only and GAN-free multimodal runs through `run_mm_rec.py`
 (`run-mm-txt.sh`, `run-mm-img-txt.sh`, `run-flickr30k-txt.sh`, `run-flickr30k-mm-img-txt.sh`,
