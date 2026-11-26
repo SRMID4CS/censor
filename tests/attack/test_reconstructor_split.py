@@ -1,0 +1,220 @@
+"""T7 reconstructor split (Phase-1 step 6, docs/PHASE1_REFACTOR_PLAN.md §1.7; frozen-copy pattern, transfer §8.2).
+
+Reference: frozen_reconstruction_algorithms_528f595.py = `git show 528f595:inversefed/reconstruction_algorithms.py`
+(byte-identical, blob 658426a8). Valid at every stage of the split:
+
+T7a  every (class, method) the frozen module resolves — own or inherited — resolves on the live class to an
+     AST-identical definition (so a mixin can never shadow an override, e.g. MJ.invert_biggan over GR's)
+T7b  no class gained or lost a method
+T7c  every top-level function / class body of the frozen module is reachable from the old module path,
+     AST-identical; module constants are equal
+T7d  every definition that now lives outside reconstruction_algorithms binds each global it reads to the SAME
+     object the old module binds (a missing / different import would otherwise surface only on that branch)
+T7e  frozen vs live, same seed: identical outputs and identical global RNG state afterwards
+"""
+from __future__ import annotations
+
+import ast
+import builtins
+import importlib.util
+import inspect
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import torch
+
+import inversefed.reconstruction_algorithms as ra
+
+FROZEN = Path(__file__).with_name("frozen_reconstruction_algorithms_528f595.py")
+FTREE = ast.parse(FROZEN.read_text(encoding="utf-8"))
+F_CLASSES = {n.name: n for n in FTREE.body if isinstance(n, ast.ClassDef)}
+F_FUNCS = {n.name: n for n in FTREE.body if isinstance(n, ast.FunctionDef)}
+F_ASSIGNS = [n.targets[0].id for n in FTREE.body
+             if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)]
+
+
+def _own_methods(cls_node: ast.ClassDef) -> dict[str, ast.FunctionDef]:
+    return {m.name: m for m in cls_node.body if isinstance(m, ast.FunctionDef)}
+
+
+def _frozen_resolution(cls_name: str) -> dict[str, ast.FunctionDef]:
+    """name -> frozen FunctionDef that an instance of cls_name would call (bases are frozen-module classes)."""
+    node = F_CLASSES[cls_name]
+    resolved: dict[str, ast.FunctionDef] = {}
+    for base in reversed([ast.unparse(b) for b in node.bases]):
+        if base in F_CLASSES:                          # external bases (nn.Module) are not ours to compare
+            resolved.update(_frozen_resolution(base))
+    resolved.update(_own_methods(node))
+    return resolved
+
+
+_TREES: dict[str, ast.Module] = {}
+
+
+def _live_node(obj) -> ast.AST:
+    """The def/class node of `obj`, parsed from its own source file (no dedent: that would alter docstrings)."""
+    obj = inspect.unwrap(obj)
+    path = inspect.getsourcefile(obj)
+    if path not in _TREES:
+        _TREES[path] = ast.parse(Path(path).read_text(encoding="utf-8"))
+    first = inspect.getsourcelines(obj)[1]
+    for node in ast.walk(_TREES[path]):
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name == obj.__name__:
+            start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+            if start == first:
+                return node
+    raise LookupError(f"{obj!r} not found in {path}:{first}")
+
+
+def _live_methods(cls) -> dict[str, object]:
+    out = {}
+    for klass in reversed(cls.__mro__):
+        if klass.__module__ != ra.__name__ and not klass.__module__.startswith("src.attack"):
+            continue                                   # object, nn.Module, ...
+        out.update({k: v for k, v in vars(klass).items() if inspect.isfunction(v) or isinstance(v, staticmethod)})
+    return out
+
+
+CASES = [(c, m) for c in F_CLASSES for m in _frozen_resolution(c)]
+
+
+@pytest.mark.parametrize("cls_name,meth", CASES, ids=[f"{c}.{m}" for c, m in CASES])
+def test_t7a_methods_resolve_to_identical_definitions(cls_name, meth):
+    live = inspect.getattr_static(getattr(ra, cls_name), meth)
+    fn = live.__func__ if isinstance(live, staticmethod) else live
+    assert ast.dump(_live_node(fn)) == ast.dump(_frozen_resolution(cls_name)[meth])
+
+
+@pytest.mark.parametrize("cls_name", sorted(F_CLASSES))
+def test_t7b_method_sets_unchanged(cls_name):
+    assert set(_live_methods(getattr(ra, cls_name))) == set(_frozen_resolution(cls_name))
+
+
+@pytest.mark.parametrize("name", sorted(F_FUNCS))
+def test_t7c_top_level_functions_identical(name):
+    assert ast.dump(_live_node(getattr(ra, name))) == ast.dump(F_FUNCS[name])
+
+
+@pytest.mark.parametrize("cls_name", sorted(F_CLASSES))
+def test_t7c_class_level_statements_identical(cls_name):
+    """Docstrings / class attributes (everything in the class body except methods) and the frozen bases."""
+    live = getattr(ra, cls_name)
+    frozen_rest = [ast.dump(s) for s in F_CLASSES[cls_name].body if not isinstance(s, ast.FunctionDef)]
+    live_rest = [ast.dump(s) for s in _live_node(live).body if not isinstance(s, ast.FunctionDef)]
+    assert live_rest == frozen_rest
+    # direct bases, ignoring the step-6 mixins, are the frozen bases in the same order
+    live_bases = [b.__name__ for b in live.__bases__ if b is not object and not b.__module__.startswith("src.attack")]
+    assert live_bases == [ast.unparse(b).split(".")[-1] for b in F_CLASSES[cls_name].bases]   # nn.Module -> Module
+
+
+@pytest.fixture(scope="module")
+def frozen():
+    """Execute the frozen copy as a sibling module of inversefed (its relative imports resolve there)."""
+    spec = importlib.util.spec_from_file_location("inversefed._frozen_ra_528f595", FROZEN)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_t7c_module_constants_equal(frozen):
+    for name in F_ASSIGNS:
+        if name == "logger":
+            assert ra.logger.name == "inversefed.reconstruction_algorithms"
+            continue
+        assert getattr(ra, name) == getattr(frozen, name), name
+
+
+def _free_names(node: ast.AST) -> set[str]:
+    loads = {x.id for x in ast.walk(node) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Load)}
+    stores = {x.id for x in ast.walk(node) if isinstance(x, ast.Name) and isinstance(x.ctx, (ast.Store, ast.Del))}
+    args = {a.arg for x in ast.walk(node) if isinstance(x, ast.arguments)
+            for a in x.posonlyargs + x.args + x.kwonlyargs + [x.vararg, x.kwarg] if a is not None}
+    return loads - stores - args
+
+
+def _moved_definitions():
+    seen = {}
+    for cls_name in F_CLASSES:
+        for meth, node in _frozen_resolution(cls_name).items():
+            live = inspect.getattr_static(getattr(ra, cls_name), meth)
+            fn = inspect.unwrap(live.__func__ if isinstance(live, staticmethod) else live)   # @torch.no_grad()
+            seen[(fn.__module__, fn.__qualname__)] = (fn, node)
+    for name, node in F_FUNCS.items():
+        fn = getattr(ra, name)
+        seen[(fn.__module__, fn.__qualname__)] = (fn, node)
+    return [(k, v) for k, v in seen.items() if k[0] != ra.__name__]
+
+
+MOVED = _moved_definitions()
+
+
+@pytest.mark.skipif(not MOVED, reason="nothing moved yet")
+@pytest.mark.parametrize("key,item", MOVED or [(None, None)], ids=[f"{k[0]}:{k[1]}" for k, _ in MOVED] or ["none"])
+def test_t7d_moved_globals_bind_the_same_objects(key, item):
+    fn, node = item
+    for name in sorted(_free_names(node)):
+        if hasattr(ra, name):
+            assert name in fn.__globals__, f"{key}: global {name!r} is unbound after the move"
+            assert fn.__globals__[name] is getattr(ra, name), f"{key}: global {name!r} binds a different object"
+        elif hasattr(builtins, name):
+            assert name not in fn.__globals__, f"{key}: builtin {name!r} is shadowed after the move"
+        else:                                        # unresolved in the original too: must stay unresolved
+            assert name not in fn.__globals__, f"{key}: {name!r} was a NameError before the move"
+
+
+# ---- T7e functional, frozen vs live (pure pieces; the full closure is covered by the golden set) --------------
+def _grads(seed=0, n=12):
+    g = torch.Generator().manual_seed(seed)
+    shapes = [(4, 3), (7,), (2, 2, 3), (5,), (3, 3), (6,), (2, 5), (4,), (3, 2), (8,), (2, 2), (9,)][:n]
+    return [torch.randn(s, generator=g) for s in shapes]
+
+
+@pytest.mark.parametrize("cost_fn", ["l2", "l1", "max", "sim", "compressed0.5", "sim_cmpr0.5"])
+@pytest.mark.parametrize("indices", ["def", "top10", "first5", "last5", "batch", [0, 3, 5]])
+@pytest.mark.parametrize("weights", ["equal", "linear", "exp"])
+def test_t7e_reconstruction_costs(frozen, cost_fn, indices, weights):
+    trial, target = [_grads(1), _grads(2)], _grads(3)
+    torch.manual_seed(7)
+    a = frozen.reconstruction_costs(trial, target, cost_fn=cost_fn, indices=indices, weights=weights)
+    sa = torch.get_rng_state()
+    torch.manual_seed(7)
+    b = ra.reconstruction_costs(trial, target, cost_fn=cost_fn, indices=indices, weights=weights)
+    assert torch.equal(torch.as_tensor(a), torch.as_tensor(b)) and torch.equal(sa, torch.get_rng_state())
+
+
+@pytest.mark.parametrize("patch", [8, 16, 32])
+def test_t7e_patch_prior(frozen, patch):
+    x = torch.randn(2, 3, 64, 48, generator=torch.Generator().manual_seed(0))
+    assert torch.equal(frozen.patch_prior_loss(x, patch), ra.patch_prior_loss(x, patch))
+
+
+def test_t7e_quality_confidence_fusion(frozen):
+    trial, target, idx = _grads(4), _grads(5), [0, 2, 4, 6]
+    FG, LG = frozen.GradientReconstructor, ra.GradientReconstructor
+    for m in ("compute_quality", "compute_confidence"):
+        for a, b in ((trial, target), (target, target), ([t * 0 for t in trial], target)):
+            assert torch.equal(getattr(FG, m)(None, a, b, idx), getattr(LG, m)(None, a, b, idx)), m
+    e1, e2 = torch.randn(1, 8), torch.randn(1, 8)
+    assert torch.equal(FG.compute_fused_embedding(None, e1, e2, 0.3, 0.7),
+                       LG.compute_fused_embedding(None, e1, e2, 0.3, 0.7))
+
+
+def _self(init_ys="rand"):
+    return SimpleNamespace(initial_z=None, device="cpu", config={"restarts": 3, "init_ys": init_ys, "gen_dataset": "I128"},
+                           generative_model_name="BigGAN", num_images=1)
+
+
+@pytest.mark.parametrize("init_ys,labels", [("rand", None), ("optim", None), ("label", torch.tensor([5]))])
+def test_t7e_biggan_latent_and_class_init(frozen, init_ys, labels):
+    out = []
+    for mod in (frozen, ra):
+        s = _self(init_ys)
+        torch.manual_seed(11)
+        z = mod.GradientReconstructor.init_dummy_z(s, None, "BigGAN", 1)
+        mod.GradientReconstructor.init_var(s, labels)
+        out.append((z, s.ys, s.gen_outs, torch.get_rng_state()))
+    (za, ya, ga, ra_), (zb, yb, gb, rb_) = out
+    assert torch.equal(za, zb) and za.requires_grad == zb.requires_grad
+    assert all(torch.equal(x, y) for x, y in zip(ya, yb)) and len(ya) == len(yb) and ga == gb
+    assert torch.equal(ra_, rb_)
