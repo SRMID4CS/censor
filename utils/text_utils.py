@@ -57,11 +57,23 @@ def get_text_from_tokens(token_ids, tokenizer) -> str:
     return sentence
 
 
-def get_true_length(ground_truth_text_token_ids) -> int:
+# bert-base-uncased [CLS]/[SEP] ids: used only when no tokenizer is passed (Phase-1 step 6h moved the callers to
+# tokenizer.cls_token_id / sep_token_id; equal for the bert-base-uncased tokenizer the run loop loads).
+BERT_BASE_UNCASED_CLS_ID, BERT_BASE_UNCASED_SEP_ID = 101, 102
+
+
+def _cls_sep_ids(tokenizer=None):
+    if tokenizer is None:
+        return BERT_BASE_UNCASED_CLS_ID, BERT_BASE_UNCASED_SEP_ID
+    return tokenizer.cls_token_id, tokenizer.sep_token_id
+
+
+def get_true_length(ground_truth_text_token_ids, tokenizer=None) -> int:
     """
     Get the true length of the ground truth text in terms of token count.
     Args:
         ground_truth_text (str): The ground truth text.
+        tokenizer: source of the [CLS]/[SEP] ids (default: the bert-base-uncased ids 101/102).
     Returns:
         int: The true length in terms of token count.
     """
@@ -71,10 +83,11 @@ def get_true_length(ground_truth_text_token_ids) -> int:
 
     # Find length by [cls] and [sep] token positions
     true_length = 0
-    if 101 in ground_truth_text_token_ids[0].tolist():
-        cls_index = ground_truth_text_token_ids[0].tolist().index(101)
-        if 102 in ground_truth_text_token_ids[0].tolist():
-            sep_index = ground_truth_text_token_ids[0].tolist().index(102)
+    cls_id, sep_id = _cls_sep_ids(tokenizer)
+    if cls_id in ground_truth_text_token_ids[0].tolist():
+        cls_index = ground_truth_text_token_ids[0].tolist().index(cls_id)
+        if sep_id in ground_truth_text_token_ids[0].tolist():
+            sep_index = ground_truth_text_token_ids[0].tolist().index(sep_id)
             true_length = sep_index - cls_index + 1  # +1 to include [SEP] token
 
     return true_length
@@ -125,8 +138,9 @@ def infer_label_perfect_match(sentence_embedding_seq, bert_embedding=None, token
     else:
         reconstructed_text_trim = ""  # Unable to extract valid text for comparison
 
-    gt_cls_token_pos = ground_truth_text_token_ids[0].tolist().index(101) if 101 in ground_truth_text_token_ids[0].tolist() else -1
-    gt_sep_token_pos = ground_truth_text_token_ids[0].tolist().index(102) if 102 in ground_truth_text_token_ids[0].tolist() else -1
+    cls_id, sep_id = _cls_sep_ids(tokenizer)
+    gt_cls_token_pos = ground_truth_text_token_ids[0].tolist().index(cls_id) if cls_id in ground_truth_text_token_ids[0].tolist() else -1
+    gt_sep_token_pos = ground_truth_text_token_ids[0].tolist().index(sep_id) if sep_id in ground_truth_text_token_ids[0].tolist() else -1
     if gt_cls_token_pos != -1 and gt_sep_token_pos != -1:
         gt_tokens = tokenizer.convert_ids_to_tokens(ground_truth_text_token_ids[0][gt_cls_token_pos:gt_sep_token_pos + 1])
         ground_truth_text_trim = tokenizer.convert_tokens_to_string(gt_tokens)

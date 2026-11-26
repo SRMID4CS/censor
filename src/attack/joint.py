@@ -328,7 +328,7 @@ class JointMixin:
                 'length_iter': -1,
                 'perf_iter': -1,
                 'inferred_length': -1,
-                'true_length': get_true_length(data_holder.get('ground_truth_text')[nn].unsqueeze(0))
+                'true_length': get_true_length(data_holder.get('ground_truth_text')[nn].unsqueeze(0), tokenizer=data_holder.get('bert_tokenizer'))
             } for nn in range(self.num_images)]
             
             # send generator into GPU        

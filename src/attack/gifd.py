@@ -61,7 +61,7 @@ class GIFDMixin:
             dummy_z = self.mpl(dummy_z).detach().clone().requires_grad_(True)
             # logger.info(dummy_z.requires_grad)
         elif generative_model_name == 'BigGAN':
-            dummy_z = torch.randn(num_images, 128).to(self.device).requires_grad_(True)
+            dummy_z = torch.randn(num_images, G.config.z_dim).to(self.device).requires_grad_(True)  # step 6h: was 128
         elif generative_model_name in ['DCGAN', 'DCGAN-untrained']:
             dummy_z = torch.randn(num_images, 100, 1, 1).to(self.device).requires_grad_(True)
         return dummy_z
@@ -144,12 +144,12 @@ class GIFDMixin:
         elif self.generative_model_name in ['BigGAN']:
             if labels is None or self.config['init_ys'] != 'label':
                 if self.config['init_ys'] == 'rand':
-                    self.ys = [torch.nn.functional.one_hot(torch.randint(0, 1000, (1,)), num_classes=1000).to(self.device) for i in range(self.config['restarts'])]
+                    self.ys = [torch.nn.functional.one_hot(torch.randint(0, self.G.config.num_classes, (1,)), num_classes=self.G.config.num_classes).to(self.device) for i in range(self.config['restarts'])]
                 elif self.config['init_ys'] == 'optim':
                     #generate a vector to optimize classes softly but same dims as above using uniform distribution
-                    self.ys = [torch.FloatTensor(1, 1000).uniform_(0, 1).to(self.device) for i in range(self.config['restarts'])]
+                    self.ys = [torch.FloatTensor(1, self.G.config.num_classes).uniform_(0, 1).to(self.device) for i in range(self.config['restarts'])]
             else:
-                self.ys = [torch.nn.functional.one_hot(labels, num_classes=1000).to(self.device) for i in range(self.config['restarts'])]
+                self.ys = [torch.nn.functional.one_hot(labels, num_classes=self.G.config.num_classes).to(self.device) for i in range(self.config['restarts'])]
 
         self.gen_outs = [[None] for i in range(self.config['restarts'])]
 

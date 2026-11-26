@@ -21,9 +21,8 @@ from typing import Any
 
 from inversefed.indices_fedcola import select_indices_fedcola
 
-# The reconstructor hardcodes these (reconstruction_algorithms.py: init_dummy_z / init_var).
-BIGGAN_Z_DIM_IN_CODE = 128
-BIGGAN_CLASSES_IN_CODE = 1000
+# Since step 6h the reconstructor reads z_dim / num_classes from G.config (src/attack/gifd.py: init_dummy_z /
+# init_var); the gate checks they exist and are positive ints instead of pinning 128 / 1000.
 PER_LAYER_KEYS = ("steps", "lr_io", "max_radius_gen_out", "max_radius_noises", "max_radius_latent")
 
 
@@ -84,10 +83,9 @@ def assert_generator_geometry(G: Any, config: dict[str, Any], logger: logging.Lo
     n_layers = len(G.generator.layers)
     z_dim, n_cls = G.config.z_dim, G.config.num_classes
     problems = []
-    if z_dim != BIGGAN_Z_DIM_IN_CODE:
-        problems.append(f"z_dim={z_dim} but the reconstructor draws z of size {BIGGAN_Z_DIM_IN_CODE}")
-    if n_cls != BIGGAN_CLASSES_IN_CODE:
-        problems.append(f"num_classes={n_cls} but the class vector has {BIGGAN_CLASSES_IN_CODE} entries")
+    for name, value in (("z_dim", z_dim), ("num_classes", n_cls)):
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            problems.append(f"G.config.{name}={value!r} is not a positive int (the latent / class vector size)")
     if config.get("end_layer") != n_layers:
         problems.append(f"end_layer={config.get('end_layer')} but the generator has {n_layers} layers")
     if config.get("gifd"):

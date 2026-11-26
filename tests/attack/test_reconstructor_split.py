@@ -27,8 +27,43 @@ import torch
 import inversefed.reconstruction_algorithms as ra
 
 FROZEN = Path(__file__).with_name("frozen_reconstruction_algorithms_528f595.py")
-FTREE = ast.parse(FROZEN.read_text(encoding="utf-8"))
-F_CLASSES = {n.name: n for n in FTREE.body if isinstance(n, ast.ClassDef)}
+FROZEN_TEXT = FROZEN.read_text(encoding="utf-8")
+FTREE = ast.parse(FROZEN_TEXT)
+
+# The ONLY intended non-verbatim edits of step 6 (6h: hardcoded sizes / ids read from the artifacts).
+# (frozen owner class, method) -> [(old, new, occurrences)]; applied to the frozen source inside that method only.
+_DH_TOKENIZER = ("get_true_length(data_holder.get('ground_truth_text')[nn].unsqueeze(0))",
+                 "get_true_length(data_holder.get('ground_truth_text')[nn].unsqueeze(0), "
+                 "tokenizer=data_holder.get('bert_tokenizer'))", 1)
+SUBSTITUTIONS = {
+    ("GradientReconstructor", "init_dummy_z"): [("torch.randn(num_images, 128)", "torch.randn(num_images, G.config.z_dim)", 1)],
+    ("GradientReconstructor", "init_var"): [
+        ("torch.randint(0, 1000, (1,)), num_classes=1000",
+         "torch.randint(0, self.G.config.num_classes, (1,)), num_classes=self.G.config.num_classes", 1),
+        ("torch.FloatTensor(1, 1000)", "torch.FloatTensor(1, self.G.config.num_classes)", 1),
+        ("one_hot(labels, num_classes=1000)", "one_hot(labels, num_classes=self.G.config.num_classes)", 1)],
+    ("GradientReconstructor", "reconstruct_by_latentCode"): [_DH_TOKENIZER],
+    ("MultimodalJointGradientReconstructor", "joint_reconstructor"): [_DH_TOKENIZER],
+}
+
+
+def _apply_substitutions(text: str) -> str:
+    lines = text.split("\n")
+    classes = {n.name: n for n in ast.parse(text).body if isinstance(n, ast.ClassDef)}
+    for (owner, meth), subs in SUBSTITUTIONS.items():
+        node = next(m for m in classes[owner].body if isinstance(m, ast.FunctionDef) and m.name == meth)
+        region = "\n".join(lines[node.lineno - 1:node.end_lineno])
+        for old, new, n in subs:
+            assert region.count(old) == n, f"substitution not found as documented in frozen {owner}.{meth}: {old}"
+            region = region.replace(old, new)
+        new_lines = region.split("\n")
+        assert len(new_lines) == node.end_lineno - node.lineno + 1      # single-line edits only
+        lines[node.lineno - 1:node.end_lineno] = new_lines
+    return "\n".join(lines)
+
+
+ETREE = ast.parse(_apply_substitutions(FROZEN_TEXT))       # expected live code = frozen + documented edits
+F_CLASSES = {n.name: n for n in ETREE.body if isinstance(n, ast.ClassDef)}
 F_FUNCS = {n.name: n for n in FTREE.body if isinstance(n, ast.FunctionDef)}
 F_ASSIGNS = [n.targets[0].id for n in FTREE.body
              if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)]
@@ -200,21 +235,55 @@ def test_t7e_quality_confidence_fusion(frozen):
                        LG.compute_fused_embedding(None, e1, e2, 0.3, 0.7))
 
 
-def _self(init_ys="rand"):
+def _biggan_stub(z_dim=128, num_classes=1000):
+    return SimpleNamespace(config=SimpleNamespace(z_dim=z_dim, num_classes=num_classes))
+
+
+def _self(init_ys="rand", G=None):
     return SimpleNamespace(initial_z=None, device="cpu", config={"restarts": 3, "init_ys": init_ys, "gen_dataset": "I128"},
-                           generative_model_name="BigGAN", num_images=1)
+                           generative_model_name="BigGAN", num_images=1, G=G or _biggan_stub())
 
 
 @pytest.mark.parametrize("init_ys,labels", [("rand", None), ("optim", None), ("label", torch.tensor([5]))])
 def test_t7e_biggan_latent_and_class_init(frozen, init_ys, labels):
+    """BigGAN-deep-256 geometry (128 / 1000): the 6h version reads it from G.config and matches the frozen literals."""
     out = []
     for mod in (frozen, ra):
         s = _self(init_ys)
         torch.manual_seed(11)
-        z = mod.GradientReconstructor.init_dummy_z(s, None, "BigGAN", 1)
+        z = mod.GradientReconstructor.init_dummy_z(s, s.G, "BigGAN", 1)
         mod.GradientReconstructor.init_var(s, labels)
         out.append((z, s.ys, s.gen_outs, torch.get_rng_state()))
     (za, ya, ga, ra_), (zb, yb, gb, rb_) = out
     assert torch.equal(za, zb) and za.requires_grad == zb.requires_grad
     assert all(torch.equal(x, y) for x, y in zip(ya, yb)) and len(ya) == len(yb) and ga == gb
     assert torch.equal(ra_, rb_)
+
+
+def test_t7e_biggan_geometry_follows_the_generator():
+    """6h: a generator with another latent / class size is now honoured instead of the hardcoded 128 / 1000."""
+    for init_ys, labels, width in (("rand", None, 10), ("optim", None, 10), ("label", torch.tensor([3]), 10)):
+        s = _self(init_ys, G=_biggan_stub(z_dim=120, num_classes=10))
+        z = ra.GradientReconstructor.init_dummy_z(s, s.G, "BigGAN", 1)
+        ra.GradientReconstructor.init_var(s, labels)
+        assert z.shape == (1, 120) and all(y.shape == (1, width) for y in s.ys)
+
+
+# ---- 6h text ids: [CLS]/[SEP] from the tokenizer ------------------------------------------------------------
+def test_t7e_true_length_uses_tokenizer_ids():
+    from utils.text_utils import get_true_length
+    ids = torch.tensor([[0, 101, 7, 8, 9, 102, 0]])
+    assert get_true_length(ids) == 5                                               # bert-base-uncased default
+    assert get_true_length(ids, tokenizer=SimpleNamespace(cls_token_id=101, sep_token_id=102)) == 5
+    assert get_true_length(torch.tensor([[0, 5, 7, 6, 0]]), tokenizer=SimpleNamespace(cls_token_id=5, sep_token_id=6)) == 3
+    assert get_true_length(ids, tokenizer=SimpleNamespace(cls_token_id=5, sep_token_id=6)) == 0
+
+
+def test_t7e_bert_base_uncased_ids_are_the_old_literals():
+    """The run loop loads bert-base-uncased; its ids must equal the literals the old code used (skip if not cached)."""
+    transformers = pytest.importorskip("transformers")
+    try:
+        tok = transformers.BertTokenizer.from_pretrained("bert-base-uncased", local_files_only=True)
+    except OSError:
+        pytest.skip("bert-base-uncased not in the local HF cache")
+    assert (tok.cls_token_id, tok.sep_token_id) == (101, 102)

@@ -118,8 +118,9 @@ def test_t4_generator_gate():
     assert_generator_geometry(_biggan(), cfg, LOG)
     with pytest.raises(RuntimeError, match="len\\(steps\\)=12"):
         assert_generator_geometry(_biggan(), {**cfg, "steps": [2] * 12}, LOG)
-    with pytest.raises(RuntimeError, match="z_dim=120"):
-        assert_generator_geometry(_biggan(z=120), cfg, LOG)
+    assert_generator_geometry(_biggan(z=120, cls=10), cfg, LOG)        # 6h: geometry is read from G.config
+    with pytest.raises(RuntimeError, match="z_dim=None"):
+        assert_generator_geometry(_biggan(z=None), cfg, LOG)
     assert_generator_geometry(None, {"generative_model": ""}, LOG)        # GAN-free: nothing to check
 
 
