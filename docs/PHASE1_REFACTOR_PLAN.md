@@ -185,8 +185,8 @@ Ceiling rungs, unified metrics schema with `variant`, every ledger fix.
 
 ### 6.3 Proof
 
-T2 (config + argv identity) for all 10 golden runs; full captures `golden_step3_legacy/` (shims) and
-`golden_step3_hydra/` (`run_attack.py`) both verify `RESULT: IDENTICAL (10/10 runs)` against `golden/`.
+T2 (config + argv identity) for all 10 golden runs; full captures `captures/phase1/step3_legacy/` (shims) and
+`captures/phase1/step3_hydra/` (`run_attack.py`) both verify `RESULT: IDENTICAL (10/10 runs)` against `golden/`.
 
 ### 6.4 Step 4 (resolvers + gates)
 
@@ -198,7 +198,7 @@ T2 (config + argv identity) for all 10 golden runs; full captures `golden_step3_
 | BERT `[CLS]/[SEP]` ids from the tokenizer | Not done in step 4 | They live in `utils/text_utils.py`, called from inside the reconstructor; moves with step 6 |
 | Subset gate on all subset keys | Only the keys the run actually uses (`img_indices`/`txt_indices` for the joint reconstructor, `indices` otherwise) | An unused key with an empty selection is harmless and must not fail a valid run |
 
-Proof: `golden_step4_legacy/` and `golden_step4_hydra/` both `RESULT: IDENTICAL (10/10 runs)`.
+Proof: `captures/phase1/step4_legacy/` and `captures/phase1/step4_hydra/` both `RESULT: IDENTICAL (10/10 runs)`.
 
 ### 6.5 Step 5 (additive run records)
 
@@ -214,7 +214,7 @@ Where the records are written: the run root `<output_dir>/<exp_name>/` (captured
 reassigns `save_dir`). The verifier compares only files that exist in `golden/` (PNG/TXT) plus CSVs, so the new
 JSON/YAML files are invisible to it by construction; none of them is a CSV.
 
-Proof: `golden: 10/10 identical` via the legacy shims (`golden_step5_legacy/`) and `10/10` via `run_attack.py` (`golden_step5_hydra/`); every run root holds the new files (4 legacy, 6 Hydra), G10 records `status: error, UnboundLocalError` (B18) in `runtime_report.json`, GAN-free runs record `set_seed: null` with the drawn `model_seed`.
+Proof: `golden: 10/10 identical` via the legacy shims (`captures/phase1/step5_legacy/`) and `10/10` via `run_attack.py` (`captures/phase1/step5_hydra/`); every run root holds the new files (4 legacy, 6 Hydra), G10 records `status: error, UnboundLocalError` (B18) in `runtime_report.json`, GAN-free runs record `set_seed: null` with the drawn `model_seed`.
 
 ### 6.6 Step 6 (reconstructor split, P1-D2) and 6h (literals read from the artifacts)
 
@@ -259,4 +259,4 @@ Observation (not a bug): every committed config uses `cost_fn: sim_cmpr0`; with 
 entry, so it equals the cosine cost `sim` the paper describes. Two dead/odd branches of `reconstruction_costs` are
 ledgered as B34.
 
-Proof: `golden: 10/10 identical` on every commit 6a–6h via the legacy shims (`golden_step6{a..h}_legacy/`) and `10/10` via `run_attack.py` after 6g and 6h (`golden_step6g_hydra/`, `golden_step6h_hydra/`)
+Proof: `golden: 10/10 identical` on every commit 6a–6h via the legacy shims (`captures/phase1/step6{a..h}_legacy/`) and `10/10` via `run_attack.py` after 6g and 6h (`captures/phase1/step6g_hydra/`, `captures/phase1/step6h_hydra/`)

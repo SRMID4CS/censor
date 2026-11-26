@@ -34,7 +34,7 @@ bash run-joint-cifar-biggan.sh       # GIFD-based multimodal attack on FedCola-d
 bash run-joint-cifar.sh              # GAN-free (IG / MMGIA) multimodal attack
 bash run-cifar100-img.sh             # unimodal image client, IG
 python scripts/capture_golden.py --out golden && \
-python scripts/verify_refactor_equivalence.py golden golden_rerun   # refactor safety net (CPU)
+python scripts/verify_refactor_equivalence.py golden captures/phase0/noise_floor   # refactor safety net (CPU)
 ```
 
 Set `root=` in the wrapper and `output_dir` in its YAML first (`USAGE.md` §1).

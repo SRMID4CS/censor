@@ -40,19 +40,19 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   `scripts/make_synthetic_fixtures.py`, `scripts/capture_golden.py`, `scripts/verify_refactor_equivalence.py`.
   Capture: see "In progress".
 
-- **First golden attempt (2026-11-26) — invalid, kept at `golden_attempt1_invalid*/`.** It found three
+- **First golden attempt (2026-11-26) — invalid, kept at `captures/phase0/attempt1_invalid*/`.** It found three
   things: (1) committed unimodal/text YAMLs crash on missing keys → B31; golden runs now complete them with
   an explicit, listed `add_keys` block; (2) GAN-free runs attack a different random victim every time → B32;
   the capture wrapper now seeds the *global* numpy/python RNG to 0 before the entry runs, which pins that
   draw while still executing the `set_seed: None` path; (3) per-row CSV names embed the timestamped
   `exp_name` → the verifier now normalises it. The Flickr fixture run passes `--reduce_samples 24`
   (Flickr raises if the train split is smaller than `reduce_samples`; the train split is not attacked).
-  Those two `golden_attempt1_invalid*` directories can be deleted by the owner.
+  Those two `captures/phase0/attempt1_invalid*` directories can be deleted by the owner.
 
 - **Golden baseline captured (2026-11-26)** — `golden/` (10 runs, 96 MB, CPU, 8 threads, git `528f595` +
-  uncommitted docs/tools; no source file changed). Noise floor: re-capture `golden_rerun/` →
-  `scripts/verify_refactor_equivalence.py golden golden_rerun` = **`RESULT: IDENTICAL (10/10 runs)`**
-  (report: `golden_rerun/EQUIV_REPORT.txt`). G10 records the B18 `UnboundLocalError` at
+  uncommitted docs/tools; no source file changed). Noise floor: re-capture `captures/phase0/noise_floor/` →
+  `scripts/verify_refactor_equivalence.py golden captures/phase0/noise_floor` = **`RESULT: IDENTICAL (10/10 runs)`**
+  (report: `captures/phase0/noise_floor/EQUIV_REPORT.txt`). G10 records the B18 `UnboundLocalError` at
   `reconstruction_algorithms.py:1004` as intended. Wall time per run 5–97 s. **Phase-0 exit gate met.**
 
 - **Phase-1 plan confirmed (owner, 2026-11-26):** P1-D1 = legacy entry scripts become thin shims over one
@@ -86,7 +86,7 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   calls the loop directly (`src/pipeline/hydra_run.run_flat`, no runpy); `_meta.entry` → `_meta.variant`.
   `scripts/capture_golden.py --via run_attack` captures through the Hydra entry. The parser has one
   definition (`attack_run.build_parser`, also used by T2). **Proof: `golden: 10/10 identical` via the legacy
-  shims (`golden_step3_legacy/`) and `10/10 identical` via `run_attack.py` (`golden_step3_hydra/`)** — model
+  shims (`captures/phase1/step3_legacy/`) and `10/10 identical` via `run_attack.py` (`captures/phase1/step3_hydra/`)** — model
   weights, RNG digests, true gradients, inits, every loss value, results, CSVs and PNGs; G10 still records
   the B18 `UnboundLocalError`. Tests: 24 passed.
 
@@ -100,8 +100,8 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   vs the values hardcoded in the reconstructor; per-layer GIFD lists one entry per searched layer),
   `victim-input-size`. Each prints `[gate] <claim> PASSED — <evidence>` into `main.log`; all pass on every
   committed config (all have `num_images: 1` and 13-entry BigGAN lists). Gates and resolvers are pure reads.
-  **Proof: `golden: 10/10 identical` via the legacy shims (`golden_step4_legacy/`) and `10/10` via
-  `run_attack.py` (`golden_step4_hydra/`).** Tests: 44 passed (T3 resolvers, T4 gates added). G8 (full-ResNet)
+  **Proof: `golden: 10/10 identical` via the legacy shims (`captures/phase1/step4_legacy/`) and `10/10` via
+  `run_attack.py` (`captures/phase1/step4_hydra/`).** Tests: 44 passed (T3 resolvers, T4 gates added). G8 (full-ResNet)
   logs the expected B08 warning: the patch prior still uses the name-rule value 8 on a victim without patches.
 
 - **Phase-1 step 5 done (2026-11-26) — additive run records.** `src/pipeline/run_records.py`; `run()` now
@@ -113,7 +113,7 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   `runtime_report.json` (in `finally`: status ok/error/interrupted, exception + traceback, wall time,
   `set_seed` and the **victim seed actually drawn** (`model_seed`, B32), git commit/dirty, torch/CUDA/cuDNN,
   device, determinism flags, thread count, env). Record writes are pure, atomic (tmp + rename) and never mask
-  the run's own result. **Proof: `golden: 10/10 identical` via the legacy shims (`golden_step5_legacy/`) and `10/10` via `run_attack.py` (`golden_step5_hydra/`); every run root holds the new files (4 legacy, 6 Hydra), G10 records `status: error, UnboundLocalError` (B18) in `runtime_report.json`, GAN-free runs record `set_seed: null` with the drawn `model_seed`.** Tests: 51 passed (T6 run records added).
+  the run's own result. **Proof: `golden: 10/10 identical` via the legacy shims (`captures/phase1/step5_legacy/`) and `10/10` via `run_attack.py` (`captures/phase1/step5_hydra/`); every run root holds the new files (4 legacy, 6 Hydra), G10 records `status: error, UnboundLocalError` (B18) in `runtime_report.json`, GAN-free runs record `set_seed: null` with the drawn `model_seed`.** Tests: 51 passed (T6 run records added).
 
 - **Phase-1 step 6 done (2026-11-26) — reconstructor split (P1-D2) + literals read from the artifacts.**
   The paper-path methods of `inversefed/reconstruction_algorithms.py` (2833 → 1357 lines) moved verbatim into
@@ -122,7 +122,7 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   `G.config` (was 128 / 1000), BERT `[CLS]`/`[SEP]` from the tokenizer (was 101 / 102, B17); the generator
   gate checks positive ints instead of pinning 128 / 1000. T7 (frozen copy of the pre-split module +
   AST / binding-identity / functional tests). Method → module map with old line numbers (the `:NNNN`
-  ledger evidence): `docs/PHASE1_REFACTOR_PLAN.md` §6.6. **Proof: `golden: 10/10 identical` on every commit 6a–6h via the legacy shims (`golden_step6{a..h}_legacy/`) and `10/10` via `run_attack.py` after 6g and 6h (`golden_step6g_hydra/`, `golden_step6h_hydra/`).** Tests: 296 passed.
+  ledger evidence): `docs/PHASE1_REFACTOR_PLAN.md` §6.6. **Proof: `golden: 10/10 identical` on every commit 6a–6h via the legacy shims (`captures/phase1/step6{a..h}_legacy/`) and `10/10` via `run_attack.py` after 6g and 6h (`captures/phase1/step6g_hydra/`, `captures/phase1/step6h_hydra/`).** Tests: 296 passed.
 
 ### In progress
 - Phase-1 step 7: clean config groups + paper presets.

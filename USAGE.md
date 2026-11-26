@@ -28,9 +28,9 @@ python scripts/run_attack.py experiment=golden_G1 +override.output_dir=/tmp/g1  
 python scripts/run_attack.py experiment=golden_G1 paths=aws_g6 override.restarts=4 # change one knob
 # 5. Golden baseline (Phase 0/1 of the migration) — CPU, deterministic
 python scripts/make_synthetic_fixtures.py                 # COCO/Flickr layout fixtures (no real data)
-python scripts/capture_golden.py --out golden             # all runs in tests/golden/golden_set.yaml
-python scripts/verify_refactor_equivalence.py golden golden_rerun
-python scripts/capture_golden.py --out golden_hydra --via run_attack   # same set through the Hydra entry
+python scripts/capture_golden.py --out captures/phase1/<name>_legacy   # re-capture the golden set (tests/golden/golden_set.yaml)
+python scripts/verify_refactor_equivalence.py golden captures/phase1/<name>_legacy   # must say RESULT: IDENTICAL
+python scripts/capture_golden.py --out captures/phase1/<name>_hydra --via run_attack   # same set through the Hydra entry
 ```
 
 `run_joint_mm_rec.py` and `run_mm_rec.py` are thin shims over `src/pipeline/attack_run.py` (variants `joint`

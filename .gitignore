@@ -13,3 +13,6 @@ inversefed/genmodels/stylegan2_io/stylegan2-ffhq-config-f.pt
 # Golden baselines + synthetic fixtures (Phase 0c) — never delete without asking
 golden/
 golden_*/
+# Verification captures of the refactor phases (layout: captures/README.md)
+captures/*
+!captures/README.md

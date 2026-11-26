@@ -29,7 +29,7 @@ Why a subprocess per run: the code keeps process-global state (``DataHolder`` si
 before the interpreter starts (Flickr's unimodal label map iterates a ``set`` of strings, survey B30).
 
     python scripts/capture_golden.py --out golden
-    python scripts/capture_golden.py --out golden_rerun --runs G1_joint_biggan_cifar_cwsf,G3_joint_ganfree_cifar_mmgia
+    python scripts/capture_golden.py --out captures/phase1/<name> --runs G1_joint_biggan_cifar_cwsf,G3_joint_ganfree_cifar_mmgia
 """
 from __future__ import annotations
 

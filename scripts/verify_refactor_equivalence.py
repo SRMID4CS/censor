@@ -23,8 +23,8 @@ Checks per run (each prints one ``[PASS]/[FAIL]/[WARN]`` line; WARN = could not 
 A rename map (Phase-1 config/key renames) can be passed with --rename-map JSON {"old.key": "new.key"};
 it is applied to the NEW side's config before comparing.
 
-    python scripts/verify_refactor_equivalence.py golden golden_rerun
-    python scripts/verify_refactor_equivalence.py golden golden_new --runs G1_joint_biggan_cifar_cwsf
+    python scripts/verify_refactor_equivalence.py golden captures/phase0/noise_floor
+    python scripts/verify_refactor_equivalence.py golden captures/phase1/<name> --runs G1_joint_biggan_cifar_cwsf
 """
 from __future__ import annotations
 
