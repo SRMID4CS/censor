@@ -1,0 +1,8 @@
+# @package _global_
+# Golden run G2 — GIFD + MMGIA quality fusion (committed CLIP state), FedCola-d6, CIFAR-100. Budget shrunk.
+legacy_base: configs_joint_biggan_fedcola_cifar100_mm_img_txt
+override:
+  dcba: {mode: uniform, total: 26}
+  num_exp: 1
+  restarts: 2
+  save_intermediate_at_img: -1

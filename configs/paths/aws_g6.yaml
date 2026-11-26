@@ -1,0 +1,6 @@
+# @package _global_
+# paths = aws_g6 — data and output roots for the AWS g6.xlarge (NVIDIA L4, 24 GB) experiment box.
+_meta:
+  cli:
+    --data_path: /home/ubuntu/mnt-disk/repos/censor/data/
+  output_root: /home/ubuntu/mnt-disk/results/censor-fedcola

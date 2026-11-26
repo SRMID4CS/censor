@@ -1,0 +1,16 @@
+# @package _global_
+# Golden run G7 — unimodal image client, GIFD (base invert_biggan / inter_optimizer), FedCola-d6, CIFAR-100.
+legacy_base: configs_biggan_fedcola_cifar100_img
+override:
+  dcba: {mode: uniform, total: 26}
+  num_exp: 1
+  restarts: 1
+  save_intermediate_at_img: -1
+  _add_skip_model_training: true
+_meta:
+  variant: mm
+  cli:
+    --seq_len: 10
+  cli_list:
+    --modalities: [img]
+    --Ks: ["1"]

@@ -1,0 +1,69 @@
+# default_attack — root config for the multimodal gradient-inversion attack (Phase-1 Hydra entry).
+#
+# Axes (orthogonal groups): paths=<local_wsl|aws_g6>, and an experiment= preset that pins the victim,
+# dataset/client, method and budget. During the practices migration the *values* come from a committed flat
+# config named by `legacy_base`, overlaid with the clean deltas under `override:` (see
+# docs/PHASE1_REFACTOR_PLAN.md §1.2 and src/config/legacy.py). This default composes the CXGIA setting on
+# FedCola-d6 / CIFAR-100; pick a reproducible run with `experiment=golden_G1` etc.
+#
+#   python scripts/run_attack.py experiment=golden_G1
+#   python scripts/run_attack.py paths=aws_g6 experiment=cxgia_cifar_d6
+#
+# CALIBRATE DCBA FIRST for a new dataset: the (peak_layer, sigma) in an attack preset are not universal.
+defaults:
+  - _self_
+  - paths: local_wsl
+  - experiment: _none          # last = highest priority: a run preset overrides the base below
+
+# Which committed flat config supplies the value floor (overridden by the experiment preset).
+legacy_base: configs_joint_biggan_fedcola_cifar100_mm_img_txt
+
+# Clean deltas overlaid on the floor. `dcba:` becomes `steps`; `_add_<key>` adds a key the floor lacks.
+override: {}
+
+# FedCola CLI tokens shared by every run (see tests/golden/golden_set.yaml cli_preset). Per-run flags
+# (--model_name, --seq_len, --pretrained, --modalities, --Ks) are set by the experiment preset.
+_meta:
+  variant: joint                    # run-loop variant: joint (was run_joint_mm_rec.py) | mm (was run_mm_rec.py)
+  cli:
+    --exp_name: golden
+    --shared_param: attn
+    --share_scope: modality
+    --colearn_param: none
+    --compensation: true
+    --with_aux: true
+    --aux_trained: true
+    --seed: 1
+    --multi-task: true
+    --test_size: -1
+    --split_type: diri
+    --cncntrtn: 0.5
+    --resize: 224
+    --imnorm: true
+    --algorithm: fedavg
+    --eval_type: global
+    --eval_every: 1
+    --eval_metrics: acc1
+    --R: 5
+    --C: 0.25
+    --E: 5
+    --B: 32
+    --beta1: 0
+    --optimizer: AdamW
+    --lr: 1e-4
+    --lr_decay: 0.99
+    --lr_decay_step: 1
+    --criterion: CrossEntropyLoss
+    --num_thread: 8
+    --use_bert_tokenizer: true
+    --goal: golden
+    --equal_sampled: true
+    --eval_batch_size: 512
+    --reduce_samples: 1000
+    --dropout: 0.0
+    --model_name: mome_small_patch16_depth6
+    --seq_len: 10
+    --pretrained: true
+  cli_list:
+    --modalities: [img, txt, img+txt, img+txt]
+    --Ks: ["1", "1", "1"]

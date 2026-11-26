@@ -1,0 +1,10 @@
+# @package _global_
+# paths = local_wsl — data and output roots for local WSL development (RTX 5070 Ti).
+#
+# These feed the FedCola CLI (`--data_path`) and the run folder. They do NOT change the config dict's own
+# `data_path` key (which the committed floor sets, used only for the torchvision CIFAR root); the COCO/Flickr
+# loaders read the CLI value. Swap for paths/aws_g6.yaml on the L4 box.
+_meta:
+  cli:
+    --data_path: N/A/            # CIFAR: torchvision root is '.'/N/A; COCO/Flickr override per-run
+  output_root: /mnt/d/repos/censor/outputs

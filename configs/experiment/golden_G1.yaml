@@ -1,0 +1,12 @@
+# @package _global_
+# Golden run G1 — CXGIA (GIFD image + GAN-free text), confidence fusion + global_min schedule, FedCola-d6,
+# CIFAR-100. Budget shrunk to steps=[2]*13, 2 restarts, 1 target. Mirrors tests/golden/golden_set.yaml::G1.
+legacy_base: configs_joint_biggan_fedcola_cifar100_mm_img_txt
+override:
+  dcba: {mode: uniform, total: 26}      # -> steps = [2]*13
+  num_exp: 1
+  restarts: 2
+  save_intermediate_at_img: -1
+  CLIP_fused_loss: -1
+  CLIP_confidence_loss: 0.01
+  CLIP_confidence_schedule: global_min

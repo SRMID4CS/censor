@@ -1,0 +1,12 @@
+# @package _global_
+# Golden run G9 — FedCola-d12 victim (12 blocks), GIFD+MMGIA, CIFAR-100. Budget shrunk.
+legacy_base: configs_joint_biggan_fedcola_cifar100_mm_img_txt
+override:
+  dcba: {mode: uniform, total: 26}
+  num_exp: 1
+  restarts: 1
+  save_intermediate_at_img: -1
+_meta:
+  cli:
+    --model_name: mome_small_patch16
+    --seq_len: 10

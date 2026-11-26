@@ -1,0 +1,8 @@
+# @package _global_
+# Golden run G3 — IG / MMGIA GAN-free joint (two optimisers), FedCola-d6, CIFAR-100. Budget shrunk.
+legacy_base: configs_joint_fedcola_cifar100_mm_img_txt
+override:
+  img_max_iterations: 6
+  txt_max_iterations: 6
+  num_exp: 1
+  restarts: 2

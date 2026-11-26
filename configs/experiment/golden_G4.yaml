@@ -1,0 +1,12 @@
+# @package _global_
+# Golden run G4 — GIFD+MMGIA on COCO (0.5/0.5 normalisation path, B02), FedCola-d6, synthetic fixture.
+legacy_base: configs_joint_biggan_fedcola_coco_mm_img_txt
+override:
+  dcba: {mode: uniform, total: 26}
+  num_exp: 1
+  restarts: 1
+  save_intermediate_at_img: -1
+_meta:
+  cli:
+    --seq_len: 20
+    --data_path: golden/fixtures/data/

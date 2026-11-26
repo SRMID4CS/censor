@@ -1,0 +1,3 @@
+# @package _global_
+# Default (no-op) experiment: the base `default_attack.yaml` settings stand as-is. Select a real run with
+# `experiment=golden_G1`, `experiment=cxgia_cifar_d6`, etc.
