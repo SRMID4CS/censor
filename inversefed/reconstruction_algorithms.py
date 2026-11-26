@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 
 # --- Phase-1 step 6: names moved verbatim to src/attack/* (re-exported here for every legacy import) ---
 from src.attack.costs import reconstruction_costs  # noqa: E402,F401
+from src.attack.priors import patch_prior_loss  # noqa: E402,F401
 
 imsize_dict = {
     'ImageNet': 224, 'I128':128, 'I64': 64, 'I32':32,
@@ -2686,29 +2687,3 @@ def loss_steps(model, inputs, labels, loss_fn=torch.nn.CrossEntropyLoss(), lr=1e
                                                for ((name, param), (name_origin, param_origin))
                                                in zip(patched_model.parameters.items(), patched_model_origin.parameters.items()))
     return list(patched_model.parameters.values())
-
-
-
-def patch_prior_loss(x_hat, patch_size=16):
-    """
-    Patch prior (GradViT): penalize discontinuities at patch boundaries.
-    Uses squared L2 across channels at each boundary pixel.
-    x_hat: [N, C, H, W]
-    """
-    N, C, H, W = x_hat.shape
-    device = x_hat.device
-
-    loss = x_hat.new_zeros(())
-    # Horizontal boundaries (rows at k*patch_size)
-    if H >= patch_size:
-        h_idx = torch.arange(patch_size, H, patch_size, device=device)
-        dh = x_hat[:, :, h_idx, :] - x_hat[:, :, h_idx - 1, :]
-        loss = loss + dh.pow(2).sum()
-
-    # Vertical boundaries (cols at k*patch_size)
-    if W >= patch_size:
-        w_idx = torch.arange(patch_size, W, patch_size, device=device)
-        dv = x_hat[:, :, :, w_idx] - x_hat[:, :, :, w_idx - 1]
-        loss = loss + dv.pow(2).sum()
-
-    return loss
