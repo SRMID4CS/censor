@@ -138,6 +138,14 @@ annotations/instances_*.json, coco_{train,test}_ids.npy}`. Flickr30k: `ROOT/{tra
 column ` comment`) and `ROOT/flickr30k_images/`. CIFAR-100: the YAML `data_path` (torchvision layout,
 `N/A/cifar-100-python` locally). BigGAN weights: `./models/` (downloaded on first use).
 
+COCO / Flickr30k subset (WSL or AWS, ~30 s): `python scripts/fetch_data_subset.py [--root DIR] [--num-images 128]
+[--coco-instances]`, then `export CENSOR_DATA_ROOT=DIR/`. It downloads FedCola's split files (pinned upstream commit,
+so `target_id` indexes the same test item as the full dataset) and only the images of the first `--num-images`
+distinct test images (all their caption rows), then loads every covered index through the repo's loaders. The test
+splits hold 5 captions per image on consecutive indices: `target_id_increment` must be a multiple of 5 for distinct
+images (the committed 10 is); `ROOT/{coco,flickr30k}_subset.json` lists index → image → caption.
+`--coco-instances` is needed only for `Coco_img` / `Coco_txt`.
+
 ## 7. Where the rest lives
 
 | Need | Doc |

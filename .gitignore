@@ -16,3 +16,4 @@ golden_*/
 # Verification captures of the refactor phases (layout: captures/README.md)
 captures/*
 !captures/README.md
+outputs/

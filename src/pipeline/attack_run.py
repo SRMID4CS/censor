@@ -525,14 +525,15 @@ def _run(args, variant, records):
                 ground_truth, labels = [], []
                 target_id_ = target_id
                 while len(labels) < config['num_images']:
-                    img, label = validloader.dataset[target_id_]
+                    loaded_id = target_id_                   # B35: record the index read, not (next index - 1)
+                    img, label = validloader.dataset[loaded_id]
                     target_id_ += config['target_id_increment']
                     label_in_device = label.to(setup['device']) if torch.is_tensor(label) else torch.tensor(label, device=setup['device'])
                     if config['model'] == 'FedCola_IMG_TXT' or (label_in_device not in labels):
-                        logger.info("loaded img %d" % (target_id_ - 1))
+                        logger.info("loaded img %d" % loaded_id)
                         labels.append(label_in_device)
                         ground_truth.append(img.to(**setup))
-                        tid_list.append(target_id_ - 1)
+                        tid_list.append(loaded_id)
 
                 ground_truth = torch.stack(ground_truth)
 
@@ -819,13 +820,14 @@ def _run(args, variant, records):
                         for j in range(config['num_images']):
                             torchvision.utils.save_image(output_den[j:j + 1, ...], os.path.join(ouput_dir, f'{tid_list[j]}_gen.png'))
 
-                # Update target id
-                target_id = target_id_
-                
-            if Best_layer_num >= 0:                    
-                inversefed.utils.save_to_table(os.path.join(save_dir), name='Metrics', dryrun=args.dryrun, target_id=int(target_id - 1), Best_layer_num=Best_layer_num ,**psnrs, **lpips_sc, **lpips_sc_a, **ssim, **mse_i)
+                # B35: no `target_id = target_id_` here — it ran inside this per-layer loop, so every table after the
+                # first recorded the next experiment's id. All tables record tid_list[0] (the first id of the batch);
+                # target_selection.json holds the full list.
+
+            if Best_layer_num >= 0:
+                inversefed.utils.save_to_table(os.path.join(save_dir), name='Metrics', dryrun=args.dryrun, target_id=int(tid_list[0]), Best_layer_num=Best_layer_num ,**psnrs, **lpips_sc, **lpips_sc_a, **ssim, **mse_i)
             else:
-                inversefed.utils.save_to_table(os.path.join(save_dir), name='Metrics', dryrun=args.dryrun, target_id=int(target_id - 1), **psnrs, **lpips_sc, **lpips_sc_a, **ssim, **mse_i)
+                inversefed.utils.save_to_table(os.path.join(save_dir), name='Metrics', dryrun=args.dryrun, target_id=int(tid_list[0]), **psnrs, **lpips_sc, **lpips_sc_a, **ssim, **mse_i)
                 
 
             for j in range(config['num_images']):

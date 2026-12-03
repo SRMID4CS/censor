@@ -22,3 +22,5 @@ python scripts/verify_refactor_equivalence.py golden captures/phase1/<step>_lega
 | `phase0/attempt1_invalid`, `phase0/attempt1_invalid_rerun` | first golden attempt: found B31, B32 and the Flickr fixture size; invalid as a baseline |
 | `phase0/noise_floor` | re-capture of the unchanged code = IDENTICAL 10/10 (the comparison is exact) |
 | `phase1/step3_*` … `phase1/step7_hydra` | each Phase-1 step / commit IDENTICAL 10/10 (see `docs/PHASE1_REFACTOR_PLAN.md` §6) |
+| `phase2/b35_hydra` | B35 fix: every check identical except the `target_id` column of 134 result tables, which now equals `target_selection.json` (verifier says DIFFERENT 9/10 by design) |
+| `smoke/` | short GPU runs (env / data / id checks); not proofs |
