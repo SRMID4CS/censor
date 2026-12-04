@@ -18,6 +18,8 @@ override:
   _add_CLIP_grad_mode: legacy
   _add_joint_shared_recon: false
   _add_deterministic: false
+  _add_norm_from_victim: false     # B02: the pre-fix consts stats (ImageNet for COCO / Flickr)
+  _add_metrics_pixel_space: false  # B03: the pre-fix SSIM / LPIPS on normalised tensors
   project: false                 # B36: the committed `project: true` never reached the reconstructor before Phase 2
 _meta:
   cli:

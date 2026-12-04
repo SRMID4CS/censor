@@ -79,6 +79,8 @@ Known not to run today: text-only and GAN-free multimodal runs through `run_mm_r
 | `joint_shared_recon` | true | One reconstruction per modality, each owned by its own optimiser (B04/B05). |
 | `set_seed` | 0 | The same seeded victim for every method (B32). |
 | `deterministic` | true | Repeatable GPU kernels (B33); slower than cuDNN autotuning. |
+| `norm_from_victim` | true | The attack de-normalises (clamp bounds, PNGs, CLIP input, PSNR) with the `Normalize` of the target dataset's own transform; false = `inversefed/consts.py` (ImageNet stats on COCO / Flickr, B02). |
+| `metrics_pixel_space` | true | PSNR, SSIM, LPIPS, MSE all on the de-normalised `[0,1]` images; false = SSIM / LPIPS on normalised tensors (B03). |
 | `project` | true | GIFD/ILO spherical projection of the latent (base floors; reaches the reconstructor since B36; owner: on). |
 
 No early stopping: every run spends its full iteration budget; `CLIP_convergence_threshold` only logs (ledger B38).
@@ -86,7 +88,7 @@ No early stopping: every run spends its full iteration budget; `CLIP_convergence
 Change one with `attack.flat.<key>=…` (e.g. `attack.flat.CLIP_grad_mode=image`). To rerun the **pre-fix** behaviour, add
 `+attack.flat.CLIP_grad_mode=legacy`-style overrides for every key of `src/attack/constants.LEGACY_PINS`
 (`attack.flat.CLIP_grad_mode=legacy attack.flat.joint_shared_recon=false attack.flat.deterministic=false
-attack.flat.project=false`; `project`: the committed `true` never reached the reconstructor before Phase 2, B36) plus
+attack.flat.project=false attack.flat.norm_from_victim=false attack.flat.metrics_pixel_space=false`; `project`: the committed `true` never reached the reconstructor before Phase 2, B36) plus
 `attack.clip_lambda_img=0.01 attack.clip_lambda_txt=same` and the old seed (`attack.flat.set_seed=123` GAN-based, `null` GAN-free). The golden presets
 carry those pins. Flat YAMLs run through the legacy shims get the new reconstructor defaults (`full`, shared recon,
 deterministic) unless they set the keys.
@@ -132,11 +134,11 @@ is always randomly initialised. The attack never trains the victim (`skip_model_
 
 ## 5. Evaluation metrics and output files
 
-| Metric | Column | Space today |
+| Metric | Column | Space (Phase 2 defaults) |
 |---|---|---|
-| PSNR | `*_psnr` | de-normalised, clamped `[0,1]` |
-| SSIM | `*_ssim` | victim-normalised tensors (B03) |
-| LPIPS VGG / Alex | `*_lpips(vgg)`, `*_lpips(alex)` | victim-normalised tensors (B03) |
+| PSNR | `*_psnr` | de-normalised, clamped `[0,1]`; de-normalised with the victim loader's own `Normalize` (B02: 0.5/0.5 on COCO / Flickr, was ImageNet stats) |
+| SSIM | `*_ssim` | de-normalised, clamped `[0,1]` (B03 fix; legacy pin `metrics_pixel_space: false` = victim-normalised tensors) |
+| LPIPS VGG / Alex | `*_lpips(vgg)`, `*_lpips(alex)` | de-normalised `[0,1]`, mapped to `[-1,1]` by LPIPS (`normalize=True`) (B03) |
 | image MSE | `*_mse_i` | de-normalised |
 | BLEU, ROUGE, text convergence | `table_Metrics_Text.csv` | token strings |
 

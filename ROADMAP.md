@@ -137,7 +137,7 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
 - Phase 2 (bug fixes from the ledger). Done: B35 (2026-12-03); B01 v2, B04, B05, B30, B32, B33, B36 (2026-12-04): the
   paper presets now run CLIP with a gradient on both modalities, one shared reconstruction per modality, seed 0 and
   deterministic GPU kernels (`configs/attack/phase2_defaults.yaml`); the golden presets pin the pre-fix behaviour
-  (`src/attack/constants.LEGACY_PINS`). Open before the paper reruns: B02, B03, B13, B11, IG budget, CIFAR ids,
+  (`src/attack/constants.LEGACY_PINS`). B02, B03 fixed 2026-12-04. Open before the paper reruns: B13, B11, IG budget, CIFAR ids,
   image_norm, B38 θ stopping (EXPERIMENTS.md §1). B37 decided: per-side λ, image 0.1 / text 0.01; B36: projection on.
 
 ### Next tasks (ordered)
@@ -145,7 +145,7 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
 ### Commands that work now
-- `python -m pytest tests -q` → 378 passed, 7 skipped, 1 xfailed (T1 DCBA, T2 adapter equality, T3/T4 resolvers +
+- `python -m pytest tests -q` → 383 passed, 7 skipped, 1 xfailed (T1 DCBA, T2 adapter equality, T3/T4 resolvers +
   gates, T5 adapter/validate, T6 run records, T7 reconstructor split — the 7 skips are the methods Phase 2 changes on
   purpose, T8 floors, T9 paper presets, golden tooling, B01 `tests/attack/test_clip_grad.py`).
 - `grep -h '\[gate\]\|\[resolve\]' <run_dir>/main.log` → one line per gate / resolved value for that run.
@@ -174,8 +174,8 @@ tag `tdsc-before-refactor-v1`; after step 6 most of that code lives in `src/atta
 | id | sev | symptom | evidence | affects | status |
 |---|---|---|---|---|---|
 | B01 | H | CLIP term passes no gradient to image/text; acts only via fusion weights / λ(t) | `reconstruction_algorithms.py:1784-1806,1884-1902`; probe | all +CLIP / MMGIA / CWSF rows | fixed 2026-12-04 (v2): flat key `CLIP_grad_mode` = `full` (default; every paper preset): the image-subset closure differentiates CLIP(image) through a torch copy of CLIP's preprocessing, the text-subset closure differentiates CLIP(text) through a straight-through soft-token surrogate (forward = exact CLIP embedding of the decoded caption; gradient via softmax(cos(dummy, victim vocab)/τ) mapped to CLIP token embeddings; `CLIP_text_tau` `auto` = 1/√d); w_m and λ(t) detached. `image` = image-only ablation; `legacy` = pre-fix, numerically unchanged (golden). λ₀ per side (B37): `attack.clip_lambda_img` (default 0.1, the term weight) and `attack.clip_lambda_txt` (default 0.01, flat `CLIP_lambda_txt`; `same` = legacy shared λ). Probe `captures/phase2/b01_probe_v2` (COCO, λ 0.1): image cos(CLIP grad, CLIP-alignment direction) +0.98…+1.00; text receives a CLIP gradient (≈2 % of its matching gradient). Code: `src/attack/{cross_modal,closure,constants}.py`. Tests: `tests/attack/test_clip_grad.py` |
-| B02 | H | COCO/Flickr victim input normalised 0.5/0.5, attack uses ImageNet stats | `data_processing.py:171`, `consts.py:45-61` | COCO/Flickr image numbers | open |
-| B03 | H | SSIM/LPIPS on normalised tensors, PSNR on `[0,1]` | `run_joint_mm_rec.py:696-701` | SSIM/LPIPS columns | open |
+| B02 | H | COCO/Flickr victim input normalised 0.5/0.5, attack uses ImageNet stats | `data_processing.py:171`, `consts.py:45-61` | COCO/Flickr image numbers | fixed 2026-12-04: flat key `norm_from_victim` (default true, every paper preset) — the run loop reads `dm, ds` from the `Normalize` inside the target dataset's own transform (`src/pipeline/image_space.py:victim_norm_stats`, logged as `[resolve] image norm ...`); CIFAR stats are unchanged (transform = consts). Check `captures/phase2/b0203_tiny` (COCO, tiny GIFD): resolves 0.5/0.5 from `CocoCaptionsCap.transform`; saved GT PNG now spans 0.00–0.93 (std 0.28) vs 0.18–0.68 (std 0.14) with the old stats — the old COCO/Flickr PNGs and PSNR were in a contrast-compressed space. Pin `norm_from_victim: false` (LEGACY_PINS, golden presets). Tests `tests/pipeline/test_image_space.py` |
+| B03 | H | SSIM/LPIPS on normalised tensors, PSNR on `[0,1]` | `run_joint_mm_rec.py:696-701` | SSIM/LPIPS columns | fixed 2026-12-04: flat key `metrics_pixel_space` (default true) — MSE, PSNR, SSIM, LPIPS all on the de-normalised `[0,1]` images, LPIPS with `normalize=True` (`src/pipeline/image_space.py:image_metrics`). Same reconstruction, metrics only (`b0203_tiny/new` vs `legacy_metrics`): SSIM 0.060 → 0.088; LPIPS unchanged on COCO/Flickr (after B02 their normalised tensor is exactly `2x−1`, LPIPS's own input), changes on CIFAR. Old SSIM / LPIPS cannot be recomputed from old COCO/Flickr PNGs (B02: saved in the compressed space). Pin `metrics_pixel_space: false` |
 | B04 | M | text-side CLIP term uses the random dummy image, not the GAN image | `:2071-2073,2139` | text R_cross | fixed 2026-12-04: `joint_shared_recon: true` (default) — the GAN path's text closure matches against the current GAN image (detached) and the text optimiser owns only the caption (no `img_for_text_opt` copy), so `confidence_img` and the CLIP image target on the text side come from the reconstruction; `false` = pre-fix (`src/attack/joint.py`) |
 | B05 | M | GAN-free joint: both optimisers own both modalities | `:2397-2398` | IG / MMGIA rows | fixed 2026-12-04: same switch — the GAN-free joint path gives each Adam optimiser only its own modality and each closure reads the other modality detached; `false` = pre-fix (both optimisers own both) |
 | B06 | M | `img_lr` dead in GAN path (lr from `lr_io` schedule) | `:2085,2107-2109` | reporting | open |

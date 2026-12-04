@@ -32,8 +32,8 @@ These change every run. Settle them first, or the full grid has to be run twice.
 
 | # | Item | Ledger | Effect on the plan |
 |---|---|---|---|
-| 1 | **COCO / Flickr normalisation**: the victim uses 0.5/0.5, the attack uses ImageNet stats | B02 (H, open) | Changes the attack on every COCO / Flickr run, so fix it before running. |
-| 2 | **SSIM / LPIPS space**: computed on normalised tensors | B03 (H, open) | Fix before the runs, or recompute offline from the saved `*_gen.png` / `*_gt.png` (no rerun). |
+| 1 | ~~**COCO / Flickr normalisation**~~ **fixed 2026-12-04**: the attack now de-normalises with the victim loader's own stats (0.5/0.5) | B02 | Every COCO / Flickr run changes (attack, PNGs, PSNR); old COCO / Flickr numbers are not comparable. |
+| 2 | ~~**SSIM / LPIPS space**~~ **fixed 2026-12-04**: every image metric on `[0,1]` images | B03 | Old CIFAR SSIM / LPIPS could be recomputed from saved PNGs; old COCO / Flickr PNGs are in the B02 compressed space, so those need the reruns anyway. |
 | 3 | **`--pretrained` victim** vs the paper's "untrained network" (l.935) | B13 | Changes the victim of every run. |
 | 4 | **IG budget** (`attack.budget.*`, mandatory) | open | C1 / C2. Fairness rule l.318 suggests 13000 (= GIFD `i_total`). |
 | 5 | **CIFAR target ids**: committed 10..19 (increment 1) vs "10, 20, …, 100" | open | Every CIFAR run. |
@@ -52,6 +52,7 @@ Fixed in Phase 2 and now the default for every paper preset (`configs/attack/pha
 - **B33:** deterministic GPU runs.
 - **B01 / B37:** CLIP gradient to both modalities, λ per side (image 0.1, text 0.01).
 - **B36:** GIFD latent projection on.
+- **B02 / B03:** the victim's own normalisation; every image metric on `[0,1]` images.
 - **B04 / B05:** one shared reconstruction per modality.
 - **B30:** stable Flickr labels.
 - **B36:** every reconstructor key reaches the reconstructor.
@@ -380,6 +381,6 @@ Likely reviewer asks, with the cheapest plan for each:
 - **Same targets** across compared methods (`target_id`, `target_id_increment`, `num_exp` identical; test T9).
 - **Shared components** across compared methods: victim, `--pretrained`, seq_len, matching objective, TV / patch /
   image-norm weights, restarts, seed, total budget, CLIP mode and λ (test T9).
-- **Ledger:** check the open high-severity items (B02, B03) for how COCO/Flickr PSNR and every SSIM/LPIPS value must be read.
+- **Ledger:** check the open high-severity items before reporting (B02 / B03 are fixed: runs before 2026-12-04 have COCO / Flickr PSNR in a compressed space and SSIM / LPIPS on normalised tensors).
 - **Determinism:** with `deterministic: true` a rerun on the same box and software reproduces a run. Across GPUs / driver versions it
   may not, so compare methods within one environment (`runtime_report.json` records it).

@@ -9,6 +9,8 @@ flat:
   CLIP_text_tau: auto          # B01: text-side surrogate temperature; auto = 1/sqrt(victim embedding dim) (cross_modal.py)
   joint_shared_recon: true     # B04/B05: one reconstruction per modality, one optimiser each (src/attack/joint.py)
   CLIP_lambda_txt: ${attack.clip_lambda_txt}   # B37: the text-side closure's CLIP weight (src/attack/closure.py)
+  norm_from_victim: true       # B02: denormalise with the victim loader's own Normalize (src/pipeline/image_space.py)
+  metrics_pixel_space: true    # B03: PSNR / SSIM / LPIPS all on [0, 1] images
 # lambda_cross^(0) per modality for every CLIP method preset (ledger B37; EXPERIMENTS.md §3.0 has the tuning record).
 #   clip_lambda_img -> the term weight (ig_mmgia, gifd_mmgia: CLIP_fused_loss; cwf, cwsf, cxgia: CLIP_confidence_loss),
 #                      used by the image-side closure; it is also the term's on/off gate (<= 0 switches the term off

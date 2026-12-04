@@ -47,7 +47,8 @@ def validate_legacy_cfg(flat: dict[str, Any]) -> dict[str, Any]:
     lam_txt = flat.get("CLIP_lambda_txt", "same")
     if lam_txt != "same" and (not isinstance(lam_txt, (int, float)) or isinstance(lam_txt, bool) or lam_txt < 0):
         raise ValueError(f"CLIP_lambda_txt={lam_txt!r} must be 'same' or a number >= 0 (ledger B37)")
-    for key in ("joint_shared_recon", "deterministic"):    # B04/B05, B33: a string 'false' would be truthy
+    for key in ("joint_shared_recon", "deterministic",     # B04/B05, B33: a string 'false' would be truthy
+                "norm_from_victim", "metrics_pixel_space"):  # B02, B03
         if key in flat and not isinstance(flat[key], bool):
             raise ValueError(f"{key}={flat[key]!r} must be true or false")
     return flat

@@ -30,6 +30,8 @@ python scripts/verify_refactor_equivalence.py golden captures/phase1/<step>_lega
 | `phase2/b33_detcheck` | B33: the same short CXGIA run (COCO id 10, 260 steps) twice after the attention / area-resize fix: table_Metrics and all 52 reconstructions byte-identical |
 | `phase2/phase2_v2_hydra` | final Phase-2 code (incl. the deterministic area resize) with `LEGACY_PINS`, vs `phase2/b35_hydra` |
 | `phase2/b01_timing` | per-step cost: pre-fix behaviour vs determinism only vs the new defaults (1 target, 260 steps) |
+| `phase2/b0203_tiny` | B02 / B03: tiny GIFD COCO run (id 10, `dcba.total=130`, 1 restart) with the new defaults (`new`), with only the old metric space (`legacy_metrics`, same reconstruction) and with the old ImageNet stats (`legacy_norm`) |
+| `phase2/b0203_golden` | golden set with the legacy pins after B02 / B03 / B37: every loss, score, result, metric table and image identical to `phase2_v2_hydra`; only config bookkeeping differs (the two new pin keys, `CLIP_lambda_txt: same` in config_m) |
 | `phase2/b01_final_hydra` | v1 (superseded by v2): B01, default `CLIP_grad_mode: legacy`: vs `phase2/b35_hydra` every loss / score / result / metric / artifact identical; differs only in the new `config_m` key and the output path in `config.txt` (verifier says DIFFERENT 10/10 by design) |
 | `phase2/b01_hydra` | superseded (B01 code before the run loop passed the key; same result) |
 | `phase2/b01_ref`, `b01_legacy`, `b01_image`, `b01_image_weights` | v1: B01 GPU benchmark: CXGIA + IG+MMGIA, CIFAR-100 MM ids 10, 11, 1 restart (`ref` = unchanged code ecd0e30); not a proof — GPU runs are not deterministic (B33). Summary: `phase2/b01_eval.txt` |

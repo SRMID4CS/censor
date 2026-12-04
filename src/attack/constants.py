@@ -40,4 +40,6 @@ CLIP_GRAD_MODES = ("full", "image", "legacy")
 # CLIP_lambda_txt at the reconstructor default 'same', so it needs no pin there).
 # `project`: B36 — the committed floors set `project: true` (GIFD/ILO spherical projection of z), but the run loop's
 # key whitelist dropped it, so every pre-fix run used the reconstructor default False; Phase 2 passes it through.
-LEGACY_PINS = {"CLIP_grad_mode": "legacy", "joint_shared_recon": False, "deterministic": False, "project": False}
+# `norm_from_victim` (B02) / `metrics_pixel_space` (B03): read by the run loop (src/pipeline/image_space.py).
+LEGACY_PINS = {"CLIP_grad_mode": "legacy", "joint_shared_recon": False, "deterministic": False, "project": False,
+               "norm_from_victim": False, "metrics_pixel_space": False}

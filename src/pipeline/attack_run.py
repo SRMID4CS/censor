@@ -72,6 +72,7 @@ from src.attack.gates import (assert_batch_size_one, assert_generator_geometry, 
                               assert_victim_input_size)
 # Phase-1 step 5: additive run records (new files in the run dir only; pure writes, no RNG)
 from src.pipeline.run_records import RunRecords
+from src.pipeline.image_space import image_metrics, victim_norm_stats
 
 
 def init_logger(output_dir, log_level=logging.INFO):
@@ -322,6 +323,24 @@ def _run(args, variant, records):
         dataset = config['dataset']
         dm = torch.as_tensor(getattr(inversefed.consts, f'{dataset.lower()}_mean'), **setup)[:, None, None]
         ds = torch.as_tensor(getattr(inversefed.consts, f'{dataset.lower()}_std'), **setup)[:, None, None]
+    # B02 (Phase 2): denormalise exactly as the victim's loader normalised (flat key `norm_from_victim`, default true;
+    # false = the consts above, which hold ImageNet stats for COCO / Flickr30k although the victim uses 0.5 / 0.5).
+    if config.get('norm_from_victim', True):
+        found = victim_norm_stats(validloader.dataset)
+        if found is None:
+            logger.warning(f"[resolve] WARNING: no image transform on the target dataset; keeping consts "
+                           f"mean={dm.flatten().tolist()} std={ds.flatten().tolist()}")
+        else:
+            v_mean, v_std, where = found
+            if v_mean != dm.flatten().tolist() or v_std != ds.flatten().tolist():
+                logger.info(f"[resolve] image norm differs from consts ({dm.flatten().tolist()} / "
+                            f"{ds.flatten().tolist()}) — using the victim's (B02)")
+            dm = torch.as_tensor(v_mean, **setup)[:, None, None]
+            ds = torch.as_tensor(v_std, **setup)[:, None, None]
+            logger.info(f"[resolve] image norm mean={v_mean} std={v_std} (from {where})")
+    else:
+        logger.info(f"[resolve] image norm from consts (norm_from_victim: false): mean={dm.flatten().tolist()} "
+                    f"std={ds.flatten().tolist()}")
 
     # optimizer, scheduler = inversefed.training.set_optimizer(model, defs)
     optimizer = torch.optim.SGD(model.parameters(), lr=defs.lr, momentum=0.9,
@@ -795,13 +814,18 @@ def _run(args, variant, records):
                         reconstructed_output_feat = model(output)
                         reconstructed_ground_truth_feat = model(ground_truth)
                     feat_mse = (reconstructed_output_feat - reconstructed_ground_truth_feat).pow(2).mean().item()
-                    test_mse = (output_den - ground_truth_den).pow(2).mean().item()
-                    ssim_score, _ = inversefed.metrics.ssim_batch(output, ground_truth)
-                    with torch.no_grad():
-                        lpips_score = lpips_loss(output, ground_truth).squeeze().mean().item()
-                        lpips_score_a = lpips_loss_a(output, ground_truth).squeeze().mean().item()
-                    logger.info("output_den's dimension:{}".format(output_den.shape))
-                    test_psnr = inversefed.metrics.psnr(output_den, ground_truth_den, factor=1)
+                    if config.get('metrics_pixel_space', True):   # B03 (Phase 2): every metric on [0, 1] images
+                        test_mse, test_psnr, ssim_score, lpips_score, lpips_score_a = image_metrics(
+                            output_den, ground_truth_den, lpips_loss, lpips_loss_a)
+                        logger.info("output_den's dimension:{}".format(output_den.shape))
+                    else:                                          # legacy: SSIM / LPIPS on normalised tensors
+                        test_mse = (output_den - ground_truth_den).pow(2).mean().item()
+                        ssim_score, _ = inversefed.metrics.ssim_batch(output, ground_truth)
+                        with torch.no_grad():
+                            lpips_score = lpips_loss(output, ground_truth).squeeze().mean().item()
+                            lpips_score_a = lpips_loss_a(output, ground_truth).squeeze().mean().item()
+                        logger.info("output_den's dimension:{}".format(output_den.shape))
+                        test_psnr = inversefed.metrics.psnr(output_den, ground_truth_den, factor=1)
                     logger.info(f"Rec. loss: {stats['opt']:2.4f} | MSE: {test_mse:2.4f} | LPIPS(VGG): {lpips_score:2.4f} | LPIPS(ALEX): {lpips_score_a:2.4f} | SSIM: {ssim_score:2.4f} | PSNR: {test_psnr:4.2f} | FMSE: {feat_mse:2.4e} | ")
 
                 ouput_dir = os.path.join(save_dir, file_name)
