@@ -14,3 +14,8 @@ override:
   num_exp: 1
   restarts: 2
   save_intermediate_at_img: -1
+  # Phase 2: pre-fix behaviour of the new switches (src/attack/constants.LEGACY_PINS) — keeps this run = golden/
+  _add_CLIP_grad_mode: legacy
+  _add_joint_shared_recon: false
+  _add_deterministic: false
+  project: false                 # B36: the committed `project: true` never reached the reconstructor before Phase 2

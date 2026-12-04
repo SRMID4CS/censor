@@ -4,6 +4,10 @@ Moved VERBATIM from inversefed/reconstruction_algorithms.py (tag tdsc-before-ref
 step 6; that module re-exports every moved name, so legacy imports keep working. Proof: tests/attack/
 test_reconstructor_split.py (each moved definition is AST-identical to the frozen copy and binds every global to
 the same object as before) and the golden set (scripts/verify_refactor_equivalence.py: IDENTICAL).
+
+Phase 2 (B04/B05): `joint_shared_recon` (default True) — one reconstruction per modality, each owned by its own
+optimiser; a closure reads the other modality's current reconstruction detached. False = the pre-fix structure
+(GAN path: text matched against an optimised copy of the random init image; GAN-free: both optimisers own both).
 """
 import logging
 
@@ -181,9 +185,17 @@ class JointMixin:
             labels_opt = labels[trial]
             labels_opt.requires_grad = True
 
-            img_for_text_opt = self.images.detach().clone()[trial]
-            img_for_text_opt.requires_grad = True
-            optim_param_text = [labels_opt, img_for_text_opt]
+            shared_recon = self.config['joint_shared_recon']
+            if shared_recon:
+                # B04/B05 (Phase 2): the text closure matches against the CURRENT GAN image (detached, read below);
+                # the text optimiser owns the caption only.
+                img_for_text_opt = None
+                optim_param_text = [labels_opt]
+            else:
+                # legacy: a separately optimised copy of the random init image stands in for the image
+                img_for_text_opt = self.images.detach().clone()[trial]
+                img_for_text_opt.requires_grad = True
+                optim_param_text = [labels_opt, img_for_text_opt]
 
             for param in optim_param:
                 param.requires_grad = True
@@ -249,7 +261,8 @@ class JointMixin:
                         self.gen_outs[trial][-1].data = (prev_gen_out + deviation).data
 
                 if self.txt_max_iterations >= index*steps + current_step and self.config['txt_recon_method'] == 'GAN_free':
-                    text_closure = self._gradient_closure(text_optimizer, img_for_text_opt, self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality)
+                    img_for_text = _x[trial].detach() if shared_recon else img_for_text_opt
+                    text_closure = self._gradient_closure(text_optimizer, img_for_text, self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality)
                     text_rec_loss = text_closure()
 
                     text_optimizer.step()
@@ -350,8 +363,12 @@ class JointMixin:
                 x_t_hat_to_opt[trial].requires_grad = True
 
                 # initialize optimizers
-                image_optimizer[trial] = torch.optim.Adam([x_i_hat_to_opt[trial], x_t_hat_to_opt[trial]], lr=self.config['img_lr'])
-                text_optimizer[trial] = torch.optim.Adam([x_i_hat_to_opt[trial], x_t_hat_to_opt[trial]], lr=self.config['txt_lr'])
+                if self.config['joint_shared_recon']:   # B05 (Phase 2): each optimiser owns its own modality only
+                    image_optimizer[trial] = torch.optim.Adam([x_i_hat_to_opt[trial]], lr=self.config['img_lr'])
+                    text_optimizer[trial] = torch.optim.Adam([x_t_hat_to_opt[trial]], lr=self.config['txt_lr'])
+                else:                                   # legacy: both own both (each modality stepped twice)
+                    image_optimizer[trial] = torch.optim.Adam([x_i_hat_to_opt[trial], x_t_hat_to_opt[trial]], lr=self.config['img_lr'])
+                    text_optimizer[trial] = torch.optim.Adam([x_i_hat_to_opt[trial], x_t_hat_to_opt[trial]], lr=self.config['txt_lr'])
 
                 if self.config['lr_decay'] and not self.config['optim'] == 'CMA-ES':
                     image_scheduler[trial] = torch.optim.lr_scheduler.MultiStepLR(image_optimizer[trial],
@@ -384,13 +401,16 @@ class JointMixin:
                     else:
                         self.dummy_z = None
     
+                    shared_recon = self.config['joint_shared_recon']   # B05: the other modality is read detached
                     if self.config['img_recon_method'] == 'GAN_free' and iteration < self.img_max_iterations:
-                        image_closure = self._gradient_closure(image_optimizer[trial], x_i_hat_to_opt[trial], self.input_data, x_t_hat_to_opt[trial], image_losses, indices=self.config.get('img_indices'), modality='img')
+                        txt_for_img = x_t_hat_to_opt[trial].detach() if shared_recon else x_t_hat_to_opt[trial]
+                        image_closure = self._gradient_closure(image_optimizer[trial], x_i_hat_to_opt[trial], self.input_data, txt_for_img, image_losses, indices=self.config.get('img_indices'), modality='img')
                         image_rec_loss = image_optimizer[trial].step(image_closure)
                         image_rec_loss = image_rec_loss.item()
 
                     if self.config['txt_recon_method'] == 'GAN_free' and iteration < self.txt_max_iterations:
-                        text_closure = self._gradient_closure(text_optimizer[trial], x_i_hat_to_opt[trial], self.input_data, x_t_hat_to_opt[trial], text_losses, indices=self.config.get('txt_indices'), modality='txt')
+                        img_for_txt = x_i_hat_to_opt[trial].detach() if shared_recon else x_i_hat_to_opt[trial]
+                        text_closure = self._gradient_closure(text_optimizer[trial], img_for_txt, self.input_data, x_t_hat_to_opt[trial], text_losses, indices=self.config.get('txt_indices'), modality='txt')
                         text_rec_loss = text_optimizer[trial].step(text_closure)
                         text_rec_loss = text_rec_loss.item()
 

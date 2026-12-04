@@ -6,13 +6,19 @@ validator therefore does NOT re-require backfilled keys (that would reject confi
 checks only:
   - `optim` is a known value;
   - a GAN-based / GIFD run has NON-EMPTY `steps` and `lr_io` — these backfill to `[]`, and an empty `steps`
-    makes the GIFD layer loop silently run zero iterations (a wrong number that looks plausible, §0.1).
+    makes the GIFD layer loop silently run zero iterations (a wrong number that looks plausible, §0.1);
+  - the Phase-2 switches, when given: `CLIP_grad_mode` is a known mode and `CLIP_text_tau` is 'auto' or > 0 (B01),
+    `CLIP_lambda_txt` is 'same' or >= 0 (B37),
+    `joint_shared_recon` (B04/B05) and `deterministic` (B33) are booleans (a typo would otherwise fail only inside
+    the first closure, or a string 'false' would read as true).
 Keys the *entry script* reads directly before the reconstructor (the B31 class: CLIP_loss, patch_prior,
 init_ys, skip_model_training) are handled at compose time via the adapter's `_add_` mechanism.
 """
 from __future__ import annotations
 
 from typing import Any
+
+from src.attack.constants import CLIP_GRAD_MODES
 
 _KNOWN_OPTIM = {"joint", "GAN_based", "GAN_free"}
 
@@ -32,4 +38,16 @@ def validate_legacy_cfg(flat: dict[str, Any]) -> dict[str, Any]:
             if not val:
                 raise ValueError(f"GAN-based run needs a non-empty {key!r} (got {val!r}); an empty {key} makes "
                                  "the GIFD layer loop run zero iterations and silently returns the init")
+    mode = flat.get("CLIP_grad_mode", "full")            # absent = full (backfilled by DEFAULT_CONFIG)
+    if mode not in CLIP_GRAD_MODES:
+        raise ValueError(f"CLIP_grad_mode={mode!r} is not one of {CLIP_GRAD_MODES} (ledger B01)")
+    tau = flat.get("CLIP_text_tau", "auto")
+    if tau != "auto" and (not isinstance(tau, (int, float)) or isinstance(tau, bool) or tau <= 0):
+        raise ValueError(f"CLIP_text_tau={tau!r} must be 'auto' or a positive number (ledger B01)")
+    lam_txt = flat.get("CLIP_lambda_txt", "same")
+    if lam_txt != "same" and (not isinstance(lam_txt, (int, float)) or isinstance(lam_txt, bool) or lam_txt < 0):
+        raise ValueError(f"CLIP_lambda_txt={lam_txt!r} must be 'same' or a number >= 0 (ledger B37)")
+    for key in ("joint_shared_recon", "deterministic"):    # B04/B05, B33: a string 'false' would be truthy
+        if key in flat and not isinstance(flat[key], bool):
+            raise ValueError(f"{key}={flat[key]!r} must be true or false")
     return flat

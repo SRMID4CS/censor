@@ -103,6 +103,10 @@ DEFAULT_CONFIG = dict(signed=False,
                       CLIP_confidence_bell_k=4.0,  # Scaling factor k for bell curve decay: λ_0 * k * C * (1 - C)
                       CLIP_confidence_temp=1.0,  # Temperature for softmax normalization of weights
                       CLIP_convergence_threshold=0.5,
+                      CLIP_grad_mode='full',  # B01: full | image | legacy (src/attack/constants.CLIP_GRAD_MODES)
+                      CLIP_text_tau='auto',  # B01: text-side CLIP surrogate temperature; auto = 1/sqrt(victim embed dim)
+                      joint_shared_recon=True,  # B04/B05: one reconstruction per modality, owned by one optimiser (joint.py)
+                      CLIP_lambda_txt='same',  # B37: CLIP lambda of the text-side closure; 'same' = the term weight (legacy)
                       patch_size=16,
                       #LR pace for training
                       lr_same_pace=False,

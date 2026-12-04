@@ -2,9 +2,10 @@
 # (Table E4). The schedule uses the weakest modality's confidence (global_min, paper l.572).
 defaults:
   - base_joint_biggan
+  - phase2_defaults           # set_seed 0, deterministic, CLIP gradient on both modalities, shared reconstruction
   - _self_
 name: cwsf
 flat:
   CLIP_fused_loss: -1
-  CLIP_confidence_loss: 0.01      # lambda_cross^(0) — OWNER (not stated in the paper)
+  CLIP_confidence_loss: ${attack.clip_lambda_img}   # image-side lambda_cross^(0); text side = CLIP_lambda_txt (attack/phase2_defaults.yaml; not in the paper)
   CLIP_confidence_schedule: global_min

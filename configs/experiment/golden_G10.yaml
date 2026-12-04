@@ -13,6 +13,11 @@ override:
   max_iterations: 4
   num_exp: 1
   restarts: 1
+  # Phase 2: pre-fix behaviour of the new switches (src/attack/constants.LEGACY_PINS) — keeps this run = golden/
+  _add_CLIP_grad_mode: legacy
+  _add_joint_shared_recon: false
+  _add_deterministic: false
+  _add_project: false            # B36: the reconstructor default before Phase 2 (key absent from this floor)
 _meta:
   cli:
     --data_path: golden/fixtures/data/

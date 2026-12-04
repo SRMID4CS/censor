@@ -4,6 +4,7 @@
 #                             attack.flat.txt_indices=def|fedcola_txt_emb|fedcola_txt_block|fedcola_txt_block_txt_emb
 defaults:
   - base_joint_ganfree
+  - phase2_defaults           # set_seed 0, deterministic, CLIP gradient on both modalities, shared reconstruction
   - _self_
 name: msgi
 flat:

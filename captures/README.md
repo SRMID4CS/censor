@@ -23,4 +23,16 @@ python scripts/verify_refactor_equivalence.py golden captures/phase1/<step>_lega
 | `phase0/noise_floor` | re-capture of the unchanged code = IDENTICAL 10/10 (the comparison is exact) |
 | `phase1/step3_*` … `phase1/step7_hydra` | each Phase-1 step / commit IDENTICAL 10/10 (see `docs/PHASE1_REFACTOR_PLAN.md` §6) |
 | `phase2/b35_hydra` | B35 fix: every check identical except the `target_id` column of 134 result tables, which now equals `target_selection.json` (verifier says DIFFERENT 9/10 by design) |
+| `phase2/b01_v2p_hydra` | Phase-2 v2 (B01 both modalities, B04/B05, B32, B33, B36) with the golden presets' `LEGACY_PINS`: vs `phase2/b35_hydra` every loss / score / result / metric table / image+text artifact identical; differs only in the new config keys (`config`, `config_m`, `table_configs.csv`) and the output path in `config.txt` (verifier says DIFFERENT 10/10 by design) |
+| `phase2/b01_v2_hydra` | the same before `project` was pinned: GAN-based runs differ because the committed `project: true` now reaches the reconstructor (B36 finding) |
+| `phase2/b01_probe_v2` | v2 closure probe, COCO, λ 0.1: CLIP gradient reaches the image (cos to CLIP-alignment direction +0.98…+1.00) and the text |
+| `phase2/b01_sweep` | v2 λ sweep (0.01 / 0.1 / 0.3 / 1.0) for CXGIA and IG+MMGIA, CLIP-off references (GIFD, IG), determinism repeat (`lam0.1_repeat`); COCO ids 10, 20, 1 restart. Summary: `phase2/b01_sweep_eval.txt` |
+| `phase2/b33_detcheck` | B33: the same short CXGIA run (COCO id 10, 260 steps) twice after the attention / area-resize fix: table_Metrics and all 52 reconstructions byte-identical |
+| `phase2/phase2_v2_hydra` | final Phase-2 code (incl. the deterministic area resize) with `LEGACY_PINS`, vs `phase2/b35_hydra` |
+| `phase2/b01_timing` | per-step cost: pre-fix behaviour vs determinism only vs the new defaults (1 target, 260 steps) |
+| `phase2/b01_final_hydra` | v1 (superseded by v2): B01, default `CLIP_grad_mode: legacy`: vs `phase2/b35_hydra` every loss / score / result / metric / artifact identical; differs only in the new `config_m` key and the output path in `config.txt` (verifier says DIFFERENT 10/10 by design) |
+| `phase2/b01_hydra` | superseded (B01 code before the run loop passed the key; same result) |
+| `phase2/b01_ref`, `b01_legacy`, `b01_image`, `b01_image_weights` | v1: B01 GPU benchmark: CXGIA + IG+MMGIA, CIFAR-100 MM ids 10, 11, 1 restart (`ref` = unchanged code ecd0e30); not a proof — GPU runs are not deterministic (B33). Summary: `phase2/b01_eval.txt` |
+| `phase2/b01_probe2` | v1: B01 closure probe: the CLIP term's own gradient per optimised tensor and per mode |
+| `phase2/b01_probe` | invalid (every mode silently ran `legacy`, ledger B36); kept for the record |
 | `smoke/` | short GPU runs (env / data / id checks); not proofs |

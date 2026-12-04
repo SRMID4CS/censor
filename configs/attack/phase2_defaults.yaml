@@ -1,0 +1,22 @@
+# Phase-2 defaults shared by every paper method preset (ig, ig_mmgia, gifd, gifd_mmgia, cwf, cwsf, cxgia, msgi).
+# Included in each preset's defaults list AFTER its base_* floor, so these values override the committed floor.
+# The base_* floors (and the golden presets / floor experiments built on them) keep the committed values; the
+# golden presets pin the pre-fix behaviour explicitly (see configs/experiment/golden_G*.yaml).
+flat:
+  set_seed: 0                  # B32: every method attacks the same seeded victim (floors: 123 GAN-based, null GAN-free)
+  deterministic: true          # B33: repeatable GPU runs (src/pipeline/attack_run.py:_apply_determinism)
+  CLIP_grad_mode: full         # B01: CLIP terms carry a gradient to the image AND the text (src/attack/constants.py)
+  CLIP_text_tau: auto          # B01: text-side surrogate temperature; auto = 1/sqrt(victim embedding dim) (cross_modal.py)
+  joint_shared_recon: true     # B04/B05: one reconstruction per modality, one optimiser each (src/attack/joint.py)
+  CLIP_lambda_txt: ${attack.clip_lambda_txt}   # B37: the text-side closure's CLIP weight (src/attack/closure.py)
+# lambda_cross^(0) per modality for every CLIP method preset (ledger B37; EXPERIMENTS.md §3.0 has the tuning record).
+#   clip_lambda_img -> the term weight (ig_mmgia, gifd_mmgia: CLIP_fused_loss; cwf, cwsf, cxgia: CLIP_confidence_loss),
+#                      used by the image-side closure; it is also the term's on/off gate (<= 0 switches the term off
+#                      for BOTH sides).
+#   clip_lambda_txt -> CLIP_lambda_txt, used by the text-side closure ('same' = clip_lambda_img, the pre-B37 behaviour).
+# Not stated in the paper; the committed 0.01 was set when the term had no gradient of its own (B01). Sweep 2026-12-04
+# (captures/phase2/b01_sweep_eval.txt, COCO ids 10/20, 1 restart): the text-side gradient makes image and caption
+# co-adapt (shared lambda 0.1: text F1 0.56; 1.0: 0.31), the image-side one does not (image-only CLIP at 0.1: text F1
+# 1.00, best LPIPS 0.606). Owner decision 2026-12-04: image 0.1, text 0.01 (the combination itself is not yet run).
+clip_lambda_img: 0.1
+clip_lambda_txt: 0.01

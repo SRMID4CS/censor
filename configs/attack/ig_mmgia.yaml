@@ -1,9 +1,11 @@
 # attack = ig_mmgia — IG + MMGIA quality-weighted CLIP fusion (Table C2). Budget mandatory, see attack/ig.yaml.
 defaults:
   - base_joint_ganfree
+  - phase2_defaults           # set_seed 0, deterministic, CLIP gradient on both modalities, shared reconstruction
   - _self_
 name: ig_mmgia
 flat:
+  CLIP_fused_loss: ${attack.clip_lambda_img}     # B01/B37: image-side lambda_cross; text side = CLIP_lambda_txt (attack/phase2_defaults.yaml)
   img_max_iterations: ${attack.budget.img_max_iterations}
   txt_max_iterations: ${attack.budget.txt_max_iterations}
 # MANDATORY (OWNER): a ??? placed directly under flat: would NOT clear the base value (an OmegaConf merge never

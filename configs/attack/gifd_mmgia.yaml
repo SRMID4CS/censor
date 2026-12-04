@@ -2,5 +2,8 @@
 # fusion. This IS the committed joint BigGAN floor (base_joint_biggan), uniform DCBA (1000 per layer, i_total 13000).
 defaults:
   - base_joint_biggan
+  - phase2_defaults           # set_seed 0, deterministic, CLIP gradient on both modalities, shared reconstruction
   - _self_
 name: gifd_mmgia
+flat:
+  CLIP_fused_loss: ${attack.clip_lambda_img}     # B01/B37: image-side lambda_cross; text side = CLIP_lambda_txt (attack/phase2_defaults.yaml)

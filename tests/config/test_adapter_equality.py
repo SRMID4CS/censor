@@ -15,6 +15,7 @@ import pytest
 import yaml
 
 from tests.conftest import PROJECT_ROOT
+from src.attack.constants import LEGACY_PINS
 from src.config import compose_attack, to_legacy
 
 GOLDEN = PROJECT_ROOT / "golden"
@@ -51,8 +52,10 @@ def test_t2_adapter_reproduces_golden_config(run: str, token: str):
     flat, argv = to_legacy(cfg)
 
     golden_cfg = yaml.load((GOLDEN / run / "config.yml").read_text(encoding="utf-8"), Loader=yaml.FullLoader)
-    got = {k: v for k, v in flat.items() if k not in IGNORED}
-    want = {k: v for k, v in golden_cfg.items() if k not in IGNORED}
+    # Phase 2: the presets add exactly the LEGACY_PINS (the pre-fix values of the new switches) — nothing else
+    assert {k: flat.get(k) for k in LEGACY_PINS} == LEGACY_PINS
+    got = {k: v for k, v in flat.items() if k not in IGNORED and k not in LEGACY_PINS}
+    want = {k: v for k, v in golden_cfg.items() if k not in IGNORED and k not in LEGACY_PINS}
     assert got == want, {
         "only_in_new": {k: got[k] for k in got.keys() - want.keys()},
         "only_in_golden": {k: want[k] for k in want.keys() - got.keys()},

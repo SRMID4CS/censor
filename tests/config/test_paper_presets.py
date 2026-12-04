@@ -17,12 +17,16 @@ MODELS = ("fedcola_d6", "fedcola_d12")
 ATTACKS = ("ig", "ig_mmgia", "gifd", "gifd_mmgia", "cwf", "cwsf", "cxgia", "msgi")
 IG_BUDGET = ["attack.budget.img_max_iterations=13000", "attack.budget.txt_max_iterations=13000"]
 PAPER_PEAK = {"cifar100_mm": 13, "coco_mm": 7, "flickr30k_mm": 7}           # main.tex l.1267
-# USAGE.md §1: (img_recon_method, CLIP_fused_loss, CLIP_confidence_loss, CLIP_confidence_schedule)
-SWITCHES = {"ig": ("GAN_free", -1, -1, False), "ig_mmgia": ("GAN_free", 0.01, -1, False),
+# USAGE.md §1: (img_recon_method, CLIP_fused_loss, CLIP_confidence_loss, CLIP_confidence_schedule); "L" = the image-side
+# lambda_cross^(0) every CLIP method shares (attack.clip_lambda_img, configs/attack/phase2_defaults.yaml; ledger B01/B37)
+SWITCHES = {"ig": ("GAN_free", -1, -1, False), "ig_mmgia": ("GAN_free", "L", -1, False),
             "msgi": ("GAN_free", -1, -1, False),
-            "gifd": ("GAN_based", -1, -1, False), "gifd_mmgia": ("GAN_based", 0.01, -1, False),
-            "cwf": ("GAN_based", -1, 0.01, False), "cwsf": ("GAN_based", -1, 0.01, "global_min"),
-            "cxgia": ("GAN_based", -1, 0.01, "global_min")}
+            "gifd": ("GAN_based", -1, -1, False), "gifd_mmgia": ("GAN_based", "L", -1, False),
+            "cwf": ("GAN_based", -1, "L", False), "cwsf": ("GAN_based", -1, "L", "global_min"),
+            "cxgia": ("GAN_based", -1, "L", "global_min")}
+# Phase 2: every paper preset runs the fixed behaviour (configs/attack/phase2_defaults.yaml)
+PHASE2 = {"set_seed": 0, "deterministic": True, "CLIP_grad_mode": "full", "joint_shared_recon": True,
+          "CLIP_lambda_txt": 0.01}                                         # B37: text side 0.01 (image side 0.1)
 
 
 def _flat(attack, targets="cifar100_mm", model="fedcola_d6", extra=()):
@@ -41,9 +45,18 @@ def test_t9_every_paper_combination_composes_and_validates(attack, targets, mode
     assert variant_of(cfg) == "joint"
     assert flat["num_images"] == 1 and flat["num_exp"] == 10           # batch size 1, 10 samples (l.935)
     assert flat["exp_name"] == f"{attack}_{targets}_{model}"
-    sw = SWITCHES[attack]
+    lam = cfg.attack.clip_lambda_img
+    assert lam == 0.1                                                       # B37 owner decision 2026-12-04
+    sw = tuple(lam if v == "L" else v for v in SWITCHES[attack])
     assert (flat["img_recon_method"], flat["CLIP_fused_loss"], flat["CLIP_confidence_loss"],
             flat["CLIP_confidence_schedule"]) == sw
+    assert {k: flat.get(k) for k in PHASE2} == PHASE2
+    if flat["img_recon_method"] == "GAN_based":
+        assert flat["project"] is True                                      # B36: GIFD/ILO projection on (owner 2026-12-04)
+    moved = _flat(attack, targets, model, extra=["attack.clip_lambda_img=0.5", "attack.clip_lambda_txt=same"])[1]
+    assert moved["CLIP_fused_loss" if SWITCHES[attack][1] == "L" else "CLIP_confidence_loss"] == (
+        0.5 if "L" in SWITCHES[attack] else -1)                             # one knob per side moves every CLIP method
+    assert moved["CLIP_lambda_txt"] == "same"
 
 
 @pytest.mark.parametrize("targets", MM_TARGETS)
@@ -71,7 +84,8 @@ def test_t9_compared_methods_attack_the_same_targets(targets):
 
 
 SHARED = ("restarts", "cost_fn", "total_variation", "patch_prior", "num_images", "init", "init_text", "weights",
-          "txt_lr", "txt_indices", "img_indices", "train_epochs", "defense_method")
+          "txt_lr", "txt_indices", "img_indices", "train_epochs", "defense_method",
+          "set_seed", "deterministic", "CLIP_grad_mode", "CLIP_text_tau", "joint_shared_recon", "CLIP_lambda_txt")   # Phase 2: B32 same victim
 
 
 @pytest.mark.parametrize("model", MODELS)

@@ -2,6 +2,7 @@
 # (the conventional GIFD budget, paper l.1245).
 defaults:
   - base_joint_biggan
+  - phase2_defaults           # set_seed 0, deterministic, CLIP gradient on both modalities, shared reconstruction
   - _self_
 name: gifd
 flat:

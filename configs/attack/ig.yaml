@@ -6,6 +6,7 @@
 # set_seed is null in the floor: the victim is drawn from the unseeded global RNG (ledger B32, fixed in Phase 2).
 defaults:
   - base_joint_ganfree
+  - phase2_defaults           # set_seed 0, deterministic, CLIP gradient on both modalities, shared reconstruction
   - _self_
 name: ig
 flat:

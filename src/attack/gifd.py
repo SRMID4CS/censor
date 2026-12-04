@@ -16,6 +16,8 @@ from tqdm import tqdm
 
 from inversefed.utils import project_onto_l1_ball
 
+from src.attack.resize import area_resize   # Phase 2 (B33): deterministic area resize on CUDA
+
 logger = logging.getLogger("inversefed.reconstruction_algorithms")  # the same logger object as before the move
 
 
@@ -88,7 +90,7 @@ class GIFDMixin:
             else:
                 kernel_size = 1024 // self.image_size
             #dummy_data = torch.nn.functional.avg_pool2d(dummy_data, kernel_size)
-            dummy_data = torch.nn.functional.interpolate(dummy_data, size=(self.image_size, self.image_size), mode='area')
+            dummy_data = area_resize(dummy_data, (self.image_size, self.image_size))   # B33: deterministic on CUDA
         elif generative_model_name in ['BigGAN']:
             if self.config['optim'] == 'CMA-ES':
                 with torch.no_grad(): 
@@ -99,7 +101,7 @@ class GIFDMixin:
                 dummy_data, _ = G(dummy_z, ys.float(), 1) if start_layer == 0 else G(gen_outs[-1], ys.float(), 1)
                 # logger.info("dummy_data:{}".format(dummy_data.shape))
                 # exit()
-            dummy_data = torch.nn.functional.interpolate(dummy_data, size=(self.image_size, self.image_size), mode='area')
+            dummy_data = area_resize(dummy_data, (self.image_size, self.image_size))   # B33: deterministic on CUDA
 
         elif generative_model_name in ['stylegan2-ada-z']:
             dummy_data = G(dummy_z, None, truncation_psi=0.5, truncation_cutoff=8)

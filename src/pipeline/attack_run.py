@@ -203,6 +203,32 @@ def run(args, variant='joint', hydra=None):
         records.finish(error)
 
 
+def _apply_determinism(config, logger):
+    """B33 (Phase 2): flat key `deterministic` (default True) makes GPU runs repeatable where PyTorch can.
+
+    cuDNN benchmark off + cuDNN deterministic, cuBLAS workspace config (must precede the first cuBLAS call; an existing
+    CUBLAS_WORKSPACE_CONFIG is kept), math-only scaled-dot-product attention, and
+    torch.use_deterministic_algorithms(True, warn_only=True): an op without a deterministic kernel warns instead of
+    failing — check main.log for such warnings (GIFD's area resize has its own deterministic form, resize.py).
+    False = the pre-fix behaviour (cudnn.benchmark from inversefed.consts.BENCHMARK, set at import).
+    """
+    if not config.get('deterministic', True):
+        logger.info("[determinism] off (deterministic: false) — cudnn.benchmark=%s", torch.backends.cudnn.benchmark)
+        return
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    torch.backends.cudnn.benchmark = False
+    torch.backends.cudnn.deterministic = True
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    # the flash / memory-efficient attention backward kernels are non-deterministic (PyTorch warns only); the math
+    # kernel is deterministic. Found 2026-12-04 by a repeat-run check (captures/phase2/b01_sweep/lam0.1{,_repeat}),
+    # together with GIFD's area resize (src/attack/resize.py).
+    torch.backends.cuda.enable_flash_sdp(False)
+    torch.backends.cuda.enable_mem_efficient_sdp(False)
+    torch.backends.cuda.enable_math_sdp(True)
+    logger.info("[determinism] on — cudnn.benchmark=False, cudnn.deterministic=True, deterministic algorithms "
+                "(warn_only), math-only SDPA, CUBLAS_WORKSPACE_CONFIG=%s", os.environ["CUBLAS_WORKSPACE_CONFIG"])
+
+
 def _run(args, variant, records):
     """The former `__main__` body of run_joint_mm_rec.py / run_mm_rec.py (see module docstring)."""
     # Parse training strategy (was module level in the entry scripts)
@@ -221,6 +247,7 @@ def _run(args, variant, records):
     save_dir = os.path.join(config['output_dir'], config['exp_name'])
     os.makedirs(save_dir, exist_ok=True)
     logger = init_logger(save_dir)
+    _apply_determinism(config, logger)                    # B33: before any CUDA / cuBLAS work
     # Log the process ID
     pid = os.getpid()
     logging.info(f"Process ID: {pid}")
@@ -473,6 +500,13 @@ def _run(args, variant, records):
                     txt_convergence_threshold=config['txt_convergence_threshold'],
                     init_ys=config['init_ys'],
                     )
+
+        # B36 (Phase 2): config_m is a hand-written whitelist; a reconstructor key the flat config sets but the branch
+        # above does not list used to be dropped silently (the reconstructor then backfilled its default). Pass every
+        # such key through; the whitelist's own (deliberate) values are kept.
+        for key in inversefed.reconstruction_algorithms.DEFAULT_CONFIG:
+            if key in config and key not in config_m:
+                config_m[key] = config[key]
 
         G = None
         if args.checkpoint_path:

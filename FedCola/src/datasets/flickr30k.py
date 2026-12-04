@@ -33,7 +33,7 @@ class Flickr30kCap(Dataset):
         
         # For classification tasks (_img, _txt), create simple image-to-class mapping
         if modality in ['img', 'txt']:
-            unique_images = list(set(self.images))
+            unique_images = sorted(set(self.images))   # B30: set order depends on PYTHONHASHSEED; sorted is stable
             self.iid_to_cls = {img: idx for idx, img in enumerate(unique_images)}
             logger.info(f'[LOAD] [{self.name}] Created {len(self.iid_to_cls)} image-to-class mappings!')
     def __getitem__(self, index):

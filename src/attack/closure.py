@@ -4,6 +4,10 @@ Moved VERBATIM from inversefed/reconstruction_algorithms.py (tag tdsc-before-ref
 step 6; that module re-exports every moved name, so legacy imports keep working. Proof: tests/attack/
 test_reconstructor_split.py (each moved definition is AST-identical to the frozen copy and binds every global to
 the same object as before) and the golden set (scripts/verify_refactor_equivalence.py: IDENTICAL).
+
+Phase 2 (B01): `_gradient_closure` reads `CLIP_grad_mode` (src/attack/constants.py): the CLIP terms carry a gradient
+to the closure's own modality (default `full`); `legacy` is numerically the pre-fix closure (golden set).
+Phase 2 (B37): the text-side closure's CLIP weight is `CLIP_lambda_txt` (`clip_side_weight`; 'same' = legacy).
 """
 import logging
 
@@ -15,11 +19,20 @@ from inversefed.metrics import total_variation as TV
 from utils.data_holder import DataHolder
 from utils.text_utils import de_embed_text, get_text_from_tokens
 
-from src.attack.constants import imsize_dict
+from src.attack.constants import CLIP_GRAD_MODES, imsize_dict
+from src.attack.cross_modal import clip_image_embedding, clip_text_embedding, clip_text_embedding_st
 from src.attack.costs import reconstruction_costs
 from src.attack.priors import patch_prior_loss
 
 logger = logging.getLogger("inversefed.reconstruction_algorithms")  # the same logger object as before the move
+
+
+def clip_side_weight(config, indices, weight):
+    """lambda of a CLIP term in this closure (Phase 2, ledger B37). An image-subset closure ('img' in indices, the side
+    rule of clip_pair) uses the term's own weight (CLIP_loss / CLIP_fused_loss / CLIP_confidence_loss = lambda^(0));
+    a text-subset closure uses CLIP_lambda_txt, unless that is 'same' (legacy: both sides share the term weight)."""
+    txt = config.get('CLIP_lambda_txt', 'same')
+    return weight if ('img' in indices or txt == 'same') else txt
 
 
 class ClosureMixin:
@@ -86,6 +99,31 @@ class ClosureMixin:
     def _gradient_closure(self, optimizer, x_trial, input_gradient, label, losses, indices='def', modality='img'):
 
         data_holder = DataHolder()
+        clip_grad_mode = self.config['CLIP_grad_mode']
+        if clip_grad_mode not in CLIP_GRAD_MODES:
+            raise ValueError(f"CLIP_grad_mode={clip_grad_mode!r} is not one of {CLIP_GRAD_MODES} (ledger B01)")
+
+        def clip_pair(x_trial_clamp, recon_sentence, text_embeds):
+            """(z_img, z_txt) for the CLIP terms (B01). `legacy`: the pre-fix constants (no gradient). Otherwise the
+            closure's OWN modality carries the gradient and the other one is a target: an image-subset closure
+            ('img' in indices — the side test the terms below already use) differentiates the image; a text-subset
+            closure differentiates the dummy caption (`full` only; straight-through surrogate, cross_modal.py)."""
+            if clip_grad_mode == 'legacy':
+                return self.compute_clip_embeddings(x_trial_clamp.detach(), recon_sentence)
+            text = self.extract_text_between_tags(recon_sentence)
+            if 'img' in indices:
+                z_img = clip_image_embedding(self.CLIP_model, self.CLIP_processor, x_trial_clamp, self.device)
+                return z_img, clip_text_embedding(self.CLIP_model, self.CLIP_processor, text, self.device)
+            with torch.no_grad():
+                z_img = clip_image_embedding(self.CLIP_model, self.CLIP_processor, x_trial_clamp, self.device)
+            if clip_grad_mode == 'full' and self.config['init_text'] != 'ground_truth':
+                z_txt = clip_text_embedding_st(self.CLIP_model, self.CLIP_processor, text, text_embeds,
+                                               data_holder.get('bert_embedding').word_embeddings.weight,
+                                               data_holder.get('bert_tokenizer'), self.config['CLIP_text_tau'], self.device)
+            else:
+                z_txt = clip_text_embedding(self.CLIP_model, self.CLIP_processor, text, self.device)
+            return z_img, z_txt
+
         def closure():
             # logger.info(f"label:{label}")
             num_images = label.shape[0]
@@ -195,8 +233,12 @@ class ClosureMixin:
                         recon_sentence, tokens = de_embed_text(batch_label[i], bert_embedding=data_holder.get('bert_embedding'), tokenizer=data_holder.get('bert_tokenizer'))
                     else:
                         recon_sentence = get_text_from_tokens(batch_label[i], tokenizer=data_holder.get('bert_tokenizer'))
-                    clip_loss = 1 - self.clip_similarity(x_trial_clamp.detach(), recon_sentence, device=self.device)
-                    rec_loss += self.config['CLIP_loss'] * clip_loss
+                    if clip_grad_mode == 'legacy':
+                        clip_loss = 1 - self.clip_similarity(x_trial_clamp.detach(), recon_sentence, device=self.device)
+                    else:
+                        z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, batch_label[i])
+                        clip_loss = 1 - torch.nn.functional.cosine_similarity(z_img, z_txt, dim=-1).mean()
+                    rec_loss += clip_side_weight(self.config, indices, self.config['CLIP_loss']) * clip_loss
                     losses[6] = clip_loss.item()
 
                 # Add fused CLIP loss
@@ -213,8 +255,8 @@ class ClosureMixin:
                                                              tokenizer=data_holder.get('bert_tokenizer'))
                     
                     # Get CLIP embeddings (Eq. 4)
-                    z_img, z_txt = self.compute_clip_embeddings(x_trial_clamp.detach(), recon_sentence)
-                    
+                    z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, batch_label[i])
+
                     # Compute normalized quality weights (Eq. 3)
                     quality_sum = self.quality_img + self.quality_txt
                     if quality_sum > 1e-10:
@@ -222,7 +264,9 @@ class ClosureMixin:
                         w_txt = self.quality_txt / quality_sum
                     else:
                         w_img = w_txt = torch.tensor(0.5, device=self.device)
-                    
+                    if clip_grad_mode != 'legacy':   # B01: Eq. (3) weights are scalars; the gradient flows via CLIP only
+                        w_img, w_txt = w_img.detach(), w_txt.detach()
+
                     # Compute fused embedding (Eq. 5)
                     z_fused = self.compute_fused_embedding(z_img, z_txt, w_img, w_txt)
                     
@@ -235,7 +279,7 @@ class ClosureMixin:
 
                     clip_fused_loss = clip_fused_loss_img if 'img' in indices else clip_fused_loss_txt
 
-                    rec_loss += self.config['CLIP_fused_loss'] * clip_fused_loss
+                    rec_loss += clip_side_weight(self.config, indices, self.config['CLIP_fused_loss']) * clip_fused_loss
                     
                     # Check convergence (Eq. 7)
                     sim_cross = torch.nn.functional.cosine_similarity(z_img, z_txt, dim=-1).mean()
@@ -259,8 +303,8 @@ class ClosureMixin:
                                                              tokenizer=data_holder.get('bert_tokenizer'))
                     
                     # Get CLIP embeddings (Eq. 4)
-                    z_img, z_txt = self.compute_clip_embeddings(x_trial_clamp.detach(), recon_sentence)
-                    
+                    z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, batch_label[i])
+
                     # Compute global confidence (average of modality confidences)
                     global_confidence = (self.confidence_img + self.confidence_txt) / 2.0
                     
@@ -275,7 +319,9 @@ class ClosureMixin:
                         w_txt = exp_txt / exp_sum
                     else:
                         w_img = w_txt = torch.tensor(0.5, device=self.device)
-                    
+                    if clip_grad_mode != 'legacy':   # B01: w_m (Eq. conf-weight) are scalars; gradient via CLIP only
+                        w_img, w_txt = w_img.detach(), w_txt.detach()
+
                     # Compute fused embedding (Eq. 5) with confidence-based weights
                     z_fused = self.compute_fused_embedding(z_img, z_txt, w_img, w_txt)
                     
@@ -297,15 +343,18 @@ class ClosureMixin:
                             conf = (self.confidence_img + self.confidence_txt) / 2.0
 
                         # Compute lambda_cross based on decay type
+                        lambda_0 = clip_side_weight(self.config, indices, self.lambda_cross_initial)   # B37: per side
                         if decay_type == 'bell':
                             bell_k = self.config.get('CLIP_confidence_bell_k', 4.0)
-                            lambda_cross = self.lambda_cross_initial * bell_k * conf * (1 - conf)
+                            lambda_cross = lambda_0 * bell_k * conf * (1 - conf)
                         else:  # 'exponential' (default)
-                            lambda_cross = self.lambda_cross_initial * torch.exp(-alpha * conf)
+                            lambda_cross = lambda_0 * torch.exp(-alpha * conf)
                     else:
                         # Static weight if scheduling is disabled
-                        lambda_cross = self.config['CLIP_confidence_loss']
-                    
+                        lambda_cross = clip_side_weight(self.config, indices, self.config['CLIP_confidence_loss'])
+                    if clip_grad_mode != 'legacy' and torch.is_tensor(lambda_cross):   # B01: lambda(t) is a scalar
+                        lambda_cross = lambda_cross.detach()
+
                     # Compute confidence-aware cross-modal regularization (Eq. 6)
                     # Using cosine distance to penalize misalignment
                     clip_confidence_loss_img = 1 - torch.nn.functional.cosine_similarity(

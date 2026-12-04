@@ -19,3 +19,25 @@ imsize_dict = {
 
 
 save_interval=100
+
+
+# B01 (Phase 2): how the CLIP cross-modal terms send a gradient (flat key `CLIP_grad_mode`, default `full`).
+#   full    paper Alg. 1 on BOTH modalities: the image-subset closure differentiates CLIP(image) (text embedding = target),
+#           the text-subset closure differentiates CLIP(text) through a straight-through soft-token surrogate
+#           (cross_modal.clip_text_embedding_st, temperature `CLIP_text_tau`; image embedding = target). w_m and
+#           lambda(t) are scalars (detached).
+#   image   as `full`, but the text gets no CLIP gradient (ablation: image-side prior only).
+#   legacy  the pre-fix behaviour, numerically unchanged (golden set): CLIP embeddings are constants (detach -> numpy ->
+#           processor -> no_grad); the term acts only through the fusion weights w_m / lambda(t), which are
+#           differentiable gradient-agreement scores (a hidden extra gradient-matching term).
+CLIP_GRAD_MODES = ("full", "image", "legacy")
+
+# The Phase-2 switches set to their PRE-FIX values: adding these flat keys to a config reproduces the behaviour before
+# B01 / B04 / B05 / B33 (the golden presets carry them; tests/config/test_adapter_equality.py allows exactly these).
+# Hydra: +attack.flat.CLIP_grad_mode=legacy +attack.flat.joint_shared_recon=false +attack.flat.deterministic=false
+# (with a paper preset, also attack.flat.set_seed=<123 for GAN-based, null for GAN-free>, attack.clip_lambda_img=0.01
+# and attack.clip_lambda_txt=same — B37's per-side lambda; the golden presets build on the base_* floors, which leave
+# CLIP_lambda_txt at the reconstructor default 'same', so it needs no pin there).
+# `project`: B36 — the committed floors set `project: true` (GIFD/ILO spherical projection of z), but the run loop's
+# key whitelist dropped it, so every pre-fix run used the reconstructor default False; Phase 2 passes it through.
+LEGACY_PINS = {"CLIP_grad_mode": "legacy", "joint_shared_recon": False, "deterministic": False, "project": False}

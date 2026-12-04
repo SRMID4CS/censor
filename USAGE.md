@@ -68,6 +68,29 @@ Known not to run today: text-only and GAN-free multimodal runs through `run_mm_r
 | CWF (no scheduling) | `GAN_based` | `-1` | `0.01` | `False` |
 | CXGIA (CWSF) | `GAN_based` | `-1` | `0.01` | `global_min` |
 
+**Phase-2 defaults (every paper preset, `configs/attack/phase2_defaults.yaml`).**
+
+| Key | Default | Meaning |
+|---|---|---|
+| `CLIP_grad_mode` | `full` | The CLIP terms pull the image toward the caption and the caption toward the image in CLIP space (each closure moves its own modality; the other is a fixed target). `image`: image only. `legacy`: the pre-fix constant embeddings (ledger B01). |
+| `attack.clip_lambda_img` | 0.1 | Image-side λ_cross⁽⁰⁾ of every CLIP method: the term weight (`CLIP_fused_loss` / `CLIP_confidence_loss`), also the term's on/off gate (≤ 0 switches CLIP off on both sides). |
+| `attack.clip_lambda_txt` | 0.01 | Text-side λ_cross⁽⁰⁾ (flat `CLIP_lambda_txt`); `same` = use the image-side value (pre-B37 behaviour). A larger text-side λ makes image and caption co-adapt (ledger B37; tuning record EXPERIMENTS.md §3.0). |
+| `CLIP_text_tau` | `auto` | Temperature of the text-side surrogate; `auto` = 1/√(victim embedding dim). |
+| `joint_shared_recon` | true | One reconstruction per modality, each owned by its own optimiser (B04/B05). |
+| `set_seed` | 0 | The same seeded victim for every method (B32). |
+| `deterministic` | true | Repeatable GPU kernels (B33); slower than cuDNN autotuning. |
+| `project` | true | GIFD/ILO spherical projection of the latent (base floors; reaches the reconstructor since B36; owner: on). |
+
+No early stopping: every run spends its full iteration budget; `CLIP_convergence_threshold` only logs (ledger B38).
+
+Change one with `attack.flat.<key>=…` (e.g. `attack.flat.CLIP_grad_mode=image`). To rerun the **pre-fix** behaviour, add
+`+attack.flat.CLIP_grad_mode=legacy`-style overrides for every key of `src/attack/constants.LEGACY_PINS`
+(`attack.flat.CLIP_grad_mode=legacy attack.flat.joint_shared_recon=false attack.flat.deterministic=false
+attack.flat.project=false`; `project`: the committed `true` never reached the reconstructor before Phase 2, B36) plus
+`attack.clip_lambda_img=0.01 attack.clip_lambda_txt=same` and the old seed (`attack.flat.set_seed=123` GAN-based, `null` GAN-free). The golden presets
+carry those pins. Flat YAMLs run through the legacy shims get the new reconstructor defaults (`full`, shared recon,
+deterministic) unless they set the keys.
+
 DCBA = the 13-entry `steps:` list (uniform `[1000]*13` = no DCBA). The YAMLs carry commented lists for
 `σ ∈ {3,5,7,9}` and several peak layers. A negative weight means "off".
 
