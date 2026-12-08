@@ -727,6 +727,9 @@ def _run(args, variant, records):
                 result = rec_machine.reconstruct(input_gradient, None if variant == 'joint' else labels_to_support, img_shape=input_shape, dryrun=iter_dryrun, txt_shape=txt_shape)
                 if iter_dryrun:
                     continue
+                if getattr(rec_machine, 'early_stop_report', None):   # B38: steps run, convergence / plateau steps
+                    with open(os.path.join(save_dir, f'early_stop_{int(tid_list[0])}.json'), 'w') as f:
+                        json.dump(rec_machine.early_stop_report, f)
             else:
                 local_gradient_steps = args.accumulation
                 local_lr = args.local_lr

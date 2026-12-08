@@ -8,7 +8,10 @@ checks only:
   - a GAN-based / GIFD run has NON-EMPTY `steps` and `lr_io` — these backfill to `[]`, and an empty `steps`
     makes the GIFD layer loop silently run zero iterations (a wrong number that looks plausible, §0.1);
   - the Phase-2 switches, when given: `CLIP_grad_mode` is a known mode and `CLIP_text_tau` is 'auto' or > 0 (B01),
-    `CLIP_lambda_txt` is 'same' or >= 0 (B37),
+    `CLIP_lambda_txt` is 'same' or >= 0 (B37), `CLIP_confidence_schedule` / `CLIP_conf_shed_decay` are known values
+    (B10), `match_reachable_only` (B11) and `image_norm_from_input` (B12) are booleans, `early_stop` is a known
+    mode with theta in [0, 1], delta >= 0, integer patience / window >= 1 and boolean early_stop_img_plateau /
+    early_stop_gan_txt_plateau (B38),
     `joint_shared_recon` (B04/B05) and `deterministic` (B33) are booleans (a typo would otherwise fail only inside
     the first closure, or a string 'false' would read as true).
 Keys the *entry script* reads directly before the reconstructor (the B31 class: CLIP_loss, patch_prior,
@@ -18,7 +21,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.attack.constants import CLIP_GRAD_MODES
+from src.attack.constants import CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, EARLY_STOP_MODES
 
 _KNOWN_OPTIM = {"joint", "GAN_based", "GAN_free"}
 
@@ -47,8 +50,30 @@ def validate_legacy_cfg(flat: dict[str, Any]) -> dict[str, Any]:
     lam_txt = flat.get("CLIP_lambda_txt", "same")
     if lam_txt != "same" and (not isinstance(lam_txt, (int, float)) or isinstance(lam_txt, bool) or lam_txt < 0):
         raise ValueError(f"CLIP_lambda_txt={lam_txt!r} must be 'same' or a number >= 0 (ledger B37)")
+    sched = flat.get("CLIP_confidence_schedule", False)
+    if sched not in CLIP_CONF_SCHEDULES or (sched is not False and not isinstance(sched, str)):
+        raise ValueError(f"CLIP_confidence_schedule={sched!r} is not one of {CLIP_CONF_SCHEDULES} (ledger B10: "
+                         "unknown modes used to fall back to global_avg silently)")
+    decay = flat.get("CLIP_conf_shed_decay", "exponential")
+    if decay not in CLIP_CONF_DECAYS:
+        raise ValueError(f"CLIP_conf_shed_decay={decay!r} is not one of {CLIP_CONF_DECAYS} (ledger B10)")
     for key in ("joint_shared_recon", "deterministic",     # B04/B05, B33: a string 'false' would be truthy
-                "norm_from_victim", "metrics_pixel_space"):  # B02, B03
+                "norm_from_victim", "metrics_pixel_space",  # B02, B03
+                "match_reachable_only",                      # B11
+                "image_norm_from_input",                     # B12
+                "early_stop_img_plateau", "early_stop_gan_txt_plateau"):  # B38
         if key in flat and not isinstance(flat[key], bool):
             raise ValueError(f"{key}={flat[key]!r} must be true or false")
+    es = flat.get("early_stop", "stop")                  # B38 (src/attack/early_stop.py)
+    if es not in EARLY_STOP_MODES:
+        raise ValueError(f"early_stop={es!r} is not one of {EARLY_STOP_MODES} (ledger B38)")
+    for key, lo, hi in (("early_stop_conf_img", 0, 1), ("early_stop_conf_txt", 0, 1), ("early_stop_delta", 0, None)):
+        v = flat.get(key)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < lo
+                              or (hi is not None and v > hi)):
+            raise ValueError(f"{key}={v!r} must be a number in [{lo}, {hi if hi is not None else 'inf'}] (ledger B38)")
+    for key in ("early_stop_patience", "early_stop_window"):
+        v = flat.get(key)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 1):
+            raise ValueError(f"{key}={v!r} must be an integer >= 1 (ledger B38)")
     return flat

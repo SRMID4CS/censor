@@ -2,7 +2,8 @@
 # max(img_max_iterations, txt_max_iterations) iterations (MultimodalJointGradientReconstructor.__init__).
 # The committed floor's budget (20 / 20) is a smoke value and the paper does not state the IG budget, so it is
 # MANDATORY here:  attack.budget.img_max_iterations=<n> attack.budget.txt_max_iterations=<n>   (OWNER; the paper's
-# fairness rule, l.318, suggests matching GIFD's i_total = 13000).
+# fairness rule, l.318, suggests matching GIFD's i_total = 13000; owner 2026-12-07: 8000 was used before, may be
+# lowered if the architecture is simplified for the review — so no default yet).
 # set_seed is null in the floor: the victim is drawn from the unseeded global RNG (ledger B32, fixed in Phase 2).
 defaults:
   - base_joint_ganfree

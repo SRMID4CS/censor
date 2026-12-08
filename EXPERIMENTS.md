@@ -34,17 +34,17 @@ These change every run. Settle them first, or the full grid has to be run twice.
 |---|---|---|---|
 | 1 | ~~**COCO / Flickr normalisation**~~ **fixed 2026-12-04**: the attack now de-normalises with the victim loader's own stats (0.5/0.5) | B02 | Every COCO / Flickr run changes (attack, PNGs, PSNR); old COCO / Flickr numbers are not comparable. |
 | 2 | ~~**SSIM / LPIPS space**~~ **fixed 2026-12-04**: every image metric on `[0,1]` images | B03 | Old CIFAR SSIM / LPIPS could be recomputed from saved PNGs; old COCO / Flickr PNGs are in the B02 compressed space, so those need the reruns anyway. |
-| 3 | **`--pretrained` victim** vs the paper's "untrained network" (l.935) | B13 | Changes the victim of every run. |
-| 4 | **IG budget** (`attack.budget.*`, mandatory) | open | C1 / C2. Fairness rule l.318 suggests 13000 (= GIFD `i_total`). |
+| 3 | ~~**`--pretrained` victim** vs the paper's "untrained network" (l.935)~~ **decided 2026-12-07: keep pretrained, correct the paper text** (no run changes). Review: MSGI with a randomly initialised embedding layer (§7) | B13 | None for the reruns. |
+| 4 | **IG budget** (`attack.budget.*`, mandatory) — owner 2026-12-07: **8000 was used before**; may be redundant and may change if the architecture is simplified for the review, so it stays mandatory (no default) until then | open | C1 / C2. Fairness rule l.318 suggests 13000 (= GIFD `i_total`). |
 | 5 | **CIFAR target ids**: committed 10..19 (increment 1) vs "10, 20, …, 100" | open | Every CIFAR run. |
-| 6 | **`image_norm`**: 1e-6 (GIFD) vs 0 (IG); paper says shared components | T9 xfail | C / E fairness. |
-| 7 | **`C_txt` can never reach 1** (embedding block that cannot match) | B11 | CWSF λ(t) and the MSGI text rows. |
+| 6 | **`image_norm`**: 1e-6 (GIFD) vs off (IG: 0 in the config, and the GAN-free path forces it off in code); paper says shared components. The divisor bug is **fixed 2026-12-07** (B12: H·W of the real image); the term is negligible either way (≈ 8e-9 vs a matching loss of 0.15–0.3). **Decided 2026-12-07: `image_norm: 0` (off) for every paper method** | B12, T9 | None measurable; the methods now share the component. |
+| 7 | ~~**`C_txt` can never reach 1**~~ **fixed 2026-12-05** (the unreachable word-embedding block is left out of matching, C_m, Q_m). Measured size small: cap 0.9999, λ(t) driven by C_img in every step (`docs/B11_UNREACHABLE_GRADIENT.md`) | B11 | No visible change expected in CWSF / CXGIA / MSGI rows; enables C_txt early stopping (#13). |
 | 8 | ~~**λ_cross⁽⁰⁾** and **CLIP mode**~~ **decided 2026-12-04:** `full` mode, per-side λ, image **0.1** (`attack.clip_lambda_img`), text **0.01** (`attack.clip_lambda_txt`) | B01, B37 | Tuning record §3.0. Still open: the combination itself has not been run, so K1 (§3) is one short confirm run. |
 | 9 | **DCBA (l_p, σ) per dataset and depth** | — | Set by calibration K2 (§3) or the D tables. |
 | 10 | **Tuning targets**: λ and DCBA were chosen on the evaluation targets | — | Reviewers may call this tuning on test; §3 uses separate dev ids. |
 | 11 | **Unrelated-pair offset k**: COCO / Flickr hold 5 captions per image on consecutive indices, so k < 5 pairs an image with **its own** image's caption | — | F1: use k ≥ 5 (and a different image) on COCO / Flickr. |
 | 12 | ~~**GIFD latent projection**~~ **decided 2026-12-04: on** (basic GIFD behaviour). Every committed YAML says `true`, but the pre-fix run loop dropped the key, so all old GIFD / CXGIA numbers ran **without** it | B36 | Every GIFD-type run; asserted by test T9. |
-| 13 | **Early stopping (θ)**: the paper's stop on CLIP sim > θ is not implemented, and in the sweep logs it fires only on failed (co-adapted) runs | B38 | GPU-h (§2.1 R1). Needs a design decision and one short logging run before it can be a default. |
+| 13 | **Early stopping**: the paper's stop on CLIP sim > θ is not implemented, and in the sweep logs it fires only on failed (co-adapted) runs. **Implemented 2026-12-08, on by default** (owner: the GAN-free text stops at its matching-loss plateau, the GAN-path text only once the image search ends, the image runs its budget; convergence C_m ≥ θ_m is recorded with a snapshot and reported as a second result; worst case the budget; §2.1 R1) | B38 | GPU-h (§2.1 R1). Defaults set from the step-3 logging run (`captures/phase2/b38_log`, 1 target): θ 0.975 / 0.995, P 50, W 1000, δ 0.01. |
 | 14 | **DCBA scope**: keep the σ ablation (U15) / DCBA at all? | — | ≈ 520 GPU-h (σ ablation only, §2.1 R3) to ≈ 1350 GPU-h (all DCBA, R4). Decide by the paper story. |
 
 Fixed in Phase 2 and now the default for every paper preset (`configs/attack/phase2_defaults.yaml`):
@@ -56,6 +56,9 @@ Fixed in Phase 2 and now the default for every paper preset (`configs/attack/pha
 - **B04 / B05:** one shared reconstruction per modality.
 - **B30:** stable Flickr labels.
 - **B36:** every reconstructor key reaches the reconstructor.
+- **B11:** gradient matching, C_m and Q_m only on parameters the dummy input can reach (effect measured as tiny).
+- **B10:** unknown confidence schedule / decay names are refused (no silent fallback).
+- **B12:** the `image_norm` prior is divided by the size of the real image (any dataset), and is off (0) for every method (owner 2026-12-07); its effect was measured as negligible.
 
 The old behaviour stays reproducible with `src/attack/constants.LEGACY_PINS` (USAGE §1).
 
@@ -110,12 +113,13 @@ CXGIA ≈ 15 min, IG+MMGIA ≈ 7 min on the laptop.
 | Date | Estimate | What changed |
 |---|---|---|
 | 2026-12-04 | ≈ 3200 GPU-h (2600 GIFD-type + 560 GAN-free), laptop GPU | first full plan (§5), Phase-2 defaults incl. +11 % determinism / CLIP overhead |
+| 2026-12-08 | ≈ 3000 GPU-h (2600 GIFD-type + ≈ 380 GAN-free), laptop GPU | R1 applied (B38, owner option B): GAN-free runs −32 % wall (text stops at its plateau; measured on 1 target, IG+MMGIA, `captures/phase2/b38_cmp`); GIFD-type unchanged (the GAN-path text runs its budget) |
 
-Reduction candidates (none applied; each is an OWNER decision, the saving is against the 3200 GPU-h above):
+Reduction candidates (R1 applied 2026-12-08; each is an OWNER decision, the saving is against the 3200 GPU-h above):
 
 | Id | Candidate | Saving | Cost to the paper / caveat |
 |---|---|---|---|
-| R1 | **Per-modality early stopping** (B38). Not the paper's θ on CLIP sim: that is one number for both modalities and, in the sweep logs, only crosses 0.5 in failed co-adapted runs (§1 #13). Proposed instead: each optimiser stops when its own gradient confidence C_m (cosine of the isolated gradients, attacker-observable, no ground truth) stays ≥ θ_m for P consecutive checks; the other one keeps going against the stopped reconstruction. | Unknown until C_m is logged. The text side is the likely saving: in the sweep (§3.0) captions reached text F1 1.00 within 1300 steps, 10 % of the 13000-step budget, so its closure (part of the 0.36 s/step) could stop early. | Paper text (commented l.884, l.318) argues for fixed budgets for a fair comparison; with early stopping, report the iterations used per method. θ_m needs a short logging run first (owner OK). |
+| R1 | **Per-modality early stopping** (B38; **implemented 2026-12-08**, on by default). Not the paper's θ on CLIP sim: that is one number for both modalities and, in the sweep logs, only crosses 0.5 in failed co-adapted runs (§1 #13). The **text** optimiser **stops at its matching-loss plateau** (GAN path: only once the image search has ended, `early_stop_gan_txt_plateau: false`, owner option B 2026-12-08) (best loss improved < δ over W steps); the **image runs its budget** (owner 2026-12-08, after the step-3 logging run; `early_stop_img_plateau: true` restores the image stop); for each side, the step where its gradient confidence C_m (attacker-observable, no ground truth) first held ≥ θ_m for P steps is recorded and its snapshot reported as a second result; worst case the fixed budget. The stopped text is frozen; the image keeps going against it. | Measured 2026-12-08 (`captures/phase2/b38_log`, 1 target): the **text** side can stop at ~25 % of its steps with no F1 loss (CXGIA 3338 / 13000, IG+MMGIA 2014 / 8000, W 1000, δ 0.01); the **image** side saves ≈ nothing safely (its gains come at the end of each GIFD layer / after each IG lr decay). Step 4 (`captures/phase2/b38_cmp`): wall time −32 % on both methods; IG+MMGIA same quality, CXGIA image −0.5 dB PSNR (the frozen text leaves a residual the image must match) → owner option B: the CXGIA text runs its budget, so **early stopping saves ≈ 32 % wall on IG-type (GAN-free) runs and ≈ 0 on CXGIA / GIFD-type runs**. | Paper text (commented l.884, l.318) argues for fixed budgets for a fair comparison; with early stopping, report the iterations used per method. θ 0.975 / 0.995, P 50, W 1000, δ 0.01 (one target). |
 | R2 | **Convergence tracking → shorter fixed budgets.** Log C_img, C_txt, sim(z_i, z_t) and the per-modality matching loss every N steps (C_m is computed today only when `CLIP_confidence_loss > 0`, and only logged when sim > θ). If every method plateaus well before 13000 steps, cut `i_total` for **all** methods equally. | Linear in the cut, e.g. 13000 → 6500 halves the 2600 GIFD-type GPU-h. | Keeps fixed budgets, so fairness holds. Needs the curves from the first full runs (U10 / U13), with no extra runs. |
 | R3 | **Drop the DCBA σ ablation** (U15, tables dcba_abl_d6 / d12) | 10 runs ≈ **520 GPU-h** | Loses the σ ablation; the σ = 5 D1 tables stay. |
 | R4 | **Drop DCBA entirely** (U14 + U15; the "Proposed" cells become CWSF uniform = U13, extended to 3 × {d6, d12}, +2 runs) | net −26 runs ≈ **1350 GPU-h** | Removes a listed contribution (DCBA) and the tables d6/d12_dcba_sig_5, dcba_abl_*, Fig. dcba_cifar / dcba_iter. |
@@ -324,7 +328,7 @@ done
 **Order:**
 1. §1 decisions.
 2. K1 (confirm the per-side λ, owner OK).
-   Log C_m on the first full runs (R1 / R2; needs a small logging change, owner OK).
+   Log C_m on the first full runs (R1 / R2): `attack.flat.early_stop=trace` writes the per-step match loss and C_m per optimiser to `early_stop_<target>.json` (B38; owner OK for the run).
 3. U10 and U13 d6 (baselines, and the first L4 timing).
 4. U14 / U15 (fixes C4).
 5. U01–U03, U11, U12.
@@ -374,6 +378,7 @@ Likely reviewer asks, with the cheapest plan for each:
 | Text metrics (BLEU / ROUGE) | Already written per run (`table_Metrics_Text.csv`); B16 caveat for `num_images > 1`. |
 | λ / τ sensitivity | §3.0 is the existing record; per side via `attack.clip_lambda_img` / `attack.clip_lambda_txt`. `CLIP_text_tau` (default `auto` = 1/√d) via `attack.flat.CLIP_text_tau=<x>`. |
 | Component ablation of the fix | `attack.flat.CLIP_grad_mode=image` (image-only CLIP) vs `full`. |
+| Pretrained victim / inflated MSGI SSIM (B13, owner 2026-12-07) | The paper keeps the pretrained victim (text at l.935 to be corrected). The MSGI claim that embedding gradients inflate SSIM (l.977) may come from the pretrained image embedding: rerun the MSGI image table with a **randomly initialised embedding layer** (patch embedding; ResNet embedding too, cf. the pending section l.1419). Needs a way to re-initialise only the embedding layer (not built yet). Cover in the related-work discussion as well. |
 
 ## 8. Before reporting anything
 

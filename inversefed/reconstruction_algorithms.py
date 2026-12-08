@@ -107,6 +107,16 @@ DEFAULT_CONFIG = dict(signed=False,
                       CLIP_text_tau='auto',  # B01: text-side CLIP surrogate temperature; auto = 1/sqrt(victim embed dim)
                       joint_shared_recon=True,  # B04/B05: one reconstruction per modality, owned by one optimiser (joint.py)
                       CLIP_lambda_txt='same',  # B37: CLIP lambda of the text-side closure; 'same' = the term weight (legacy)
+                      match_reachable_only=True,  # B11: match / score only parameters the dummy input can reach (closure.py)
+                      image_norm_from_input=True,  # B12: image_norm / group_lazy divisor = H*W of the input (closure.py)
+                      early_stop='stop',  # B38: stop | trace | none (src/attack/early_stop.py; none = pre-B38 loops)
+                      early_stop_conf_img=0.975,  # B38: theta_img on C_img (step-3 logging run, owner 2026-12-08)
+                      early_stop_conf_txt=0.995,  # B38: theta_txt on C_txt
+                      early_stop_patience=50,  # B38: P consecutive steps with C_m >= theta
+                      early_stop_window=1000,  # B38: W steps of the plateau window
+                      early_stop_delta=0.01,  # B38: plateau when the best matching loss improves < delta (relative) over W
+                      early_stop_img_plateau=False,  # B38: False = the image runs its budget (its plateau is only logged)
+                      early_stop_gan_txt_plateau=False,  # B38: GAN path: the text stops only after the image search ends
                       patch_size=16,
                       #LR pace for training
                       lr_same_pace=False,

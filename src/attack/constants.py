@@ -41,5 +41,18 @@ CLIP_GRAD_MODES = ("full", "image", "legacy")
 # `project`: B36 — the committed floors set `project: true` (GIFD/ILO spherical projection of z), but the run loop's
 # key whitelist dropped it, so every pre-fix run used the reconstructor default False; Phase 2 passes it through.
 # `norm_from_victim` (B02) / `metrics_pixel_space` (B03): read by the run loop (src/pipeline/image_space.py).
+# `match_reachable_only` (B11): the pre-fix closure matched / scored the target gradient of parameters the dummy input
+# can never reach (the BERT word-embedding table), see src/attack/closure.py:reachable_target.
+# `image_norm_from_input` (B12): the pre-fix image_norm / group_lazy divisor was imsize_dict[dataset]**2 (32**2 for the
+# unimodal CIFAR100 client, whose images are 224 x 224), see src/attack/closure.py:image_area.
+# `early_stop` (B38): every pre-fix run spent its full budget, see src/attack/early_stop.py.
 LEGACY_PINS = {"CLIP_grad_mode": "legacy", "joint_shared_recon": False, "deterministic": False, "project": False,
-               "norm_from_victim": False, "metrics_pixel_space": False}
+               "norm_from_victim": False, "metrics_pixel_space": False, "match_reachable_only": False,
+               "image_norm_from_input": False, "early_stop": "none"}
+
+# B10: the values `CLIP_confidence_schedule` / `CLIP_conf_shed_decay` accept (src/attack/closure.py); anything else is
+# rejected at startup (src/config/validate.py) and in the closure (it used to fall back to global_avg / exponential).
+CLIP_CONF_SCHEDULES = (False, "global_avg", "global_min", "modality_specific")
+CLIP_CONF_DECAYS = ("exponential", "bell")
+# B38: the values `early_stop` accepts (src/attack/early_stop.py): none = pre-B38 loops, trace = log only, stop.
+EARLY_STOP_MODES = ("none", "trace", "stop")

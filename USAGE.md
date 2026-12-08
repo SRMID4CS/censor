@@ -82,13 +82,26 @@ Known not to run today: text-only and GAN-free multimodal runs through `run_mm_r
 | `norm_from_victim` | true | The attack de-normalises (clamp bounds, PNGs, CLIP input, PSNR) with the `Normalize` of the target dataset's own transform; false = `inversefed/consts.py` (ImageNet stats on COCO / Flickr, B02). |
 | `metrics_pixel_space` | true | PSNR, SSIM, LPIPS, MSE all on the de-normalised `[0,1]` images; false = SSIM / LPIPS on normalised tensors (B03). |
 | `project` | true | GIFD/ILO spherical projection of the latent (base floors; reaches the reconstructor since B36; owner: on). |
+| `match_reachable_only` | true | Gradient matching, C_m and Q_m skip parameters the dummy input cannot reach (the BERT word table); false = pre-fix (B11, `docs/B11_UNREACHABLE_GRADIENT.md`). |
+| `image_norm_from_input` | true | The `image_norm` / `group_lazy` priors are divided by the H·W of the image actually optimised (works for any dataset / image size); false = pre-fix `imsize_dict[dataset]²` (32² for the 224×224 unimodal CIFAR-100 client) (B12). |
 
-No early stopping: every run spends its full iteration budget; `CLIP_convergence_threshold` only logs (ledger B38).
+**Early stopping (B38, on by default, joint runs only).** The text optimiser (per restart) stops when its gradient-matching loss plateaus — on the GAN path (CXGIA, GIFD-type) only once the image search has ended, so with the defaults the GAN text runs its full budget (a frozen text cost the CXGIA image 0.5 dB, `captures/phase2/b38_cmp`); the image runs its full budget (its plateau is only logged: its gains come at each GIFD layer's end-of-layer anneal and after IG's lr decays, `captures/phase2/b38_log`). For each side, the step where its confidence C_m first held ≥ θ is recorded with a snapshot. Results at both points: the run's usual entries plus a first entry `es_converged` (GAN path) or `joint_es_converged` (GAN-free), each with its own folder and Metrics columns, and `epoch_*/early_stop_<target>.json` (steps run, convergence step / layer, plateau steps, stop reason). `CLIP_convergence_threshold` still only logs.
+
+| Key | Paper presets | Meaning |
+|---|---|---|
+| `early_stop` | `stop` | `stop` = monitor and stop the text at its plateau (GAN path: after the image search ends); `trace` = monitor and write the full per-step trace (match loss, C_m) to the json, never stop (for picking thresholds); `none` = the pre-B38 loops (legacy pin) |
+| `early_stop_conf_img`, `early_stop_conf_txt` | 0.975, 0.995 | θ on C_img / C_txt (step-3 logging run, 1 target; C_img peaked at 0.982 there) |
+| `early_stop_patience` | 50 | P: consecutive steps with C_m ≥ θ |
+| `early_stop_window`, `early_stop_delta` | 1000, 0.01 | plateau = the best matching loss improved < δ (relative) over W steps |
+| `early_stop_img_plateau` | false | true = the image also stops on its plateau (GAN path: before convergence the next layer, after it the image search ends and the text goes on alone); kept for study |
+| `early_stop_gan_txt_plateau` | false | true = on the GAN path the text also stops while the image still moves (−32 % wall on CXGIA, image −0.5 dB on the one target measured) |
+
+The text never gets more steps than the image loop has. `CLIP_confidence_schedule` must be `false | global_avg | global_min | modality_specific` and `CLIP_conf_shed_decay` `exponential | bell` (B10: anything else is refused).
 
 Change one with `attack.flat.<key>=…` (e.g. `attack.flat.CLIP_grad_mode=image`). To rerun the **pre-fix** behaviour, add
 `+attack.flat.CLIP_grad_mode=legacy`-style overrides for every key of `src/attack/constants.LEGACY_PINS`
 (`attack.flat.CLIP_grad_mode=legacy attack.flat.joint_shared_recon=false attack.flat.deterministic=false
-attack.flat.project=false attack.flat.norm_from_victim=false attack.flat.metrics_pixel_space=false`; `project`: the committed `true` never reached the reconstructor before Phase 2, B36) plus
+attack.flat.project=false attack.flat.norm_from_victim=false attack.flat.metrics_pixel_space=false attack.flat.match_reachable_only=false attack.flat.image_norm_from_input=false attack.flat.early_stop=none`; `project`: the committed `true` never reached the reconstructor before Phase 2, B36) plus
 `attack.clip_lambda_img=0.01 attack.clip_lambda_txt=same` and the old seed (`attack.flat.set_seed=123` GAN-based, `null` GAN-free). The golden presets
 carry those pins. Flat YAMLs run through the legacy shims get the new reconstructor defaults (`full`, shared recon,
 deterministic) unless they set the keys.
@@ -124,10 +137,10 @@ is always randomly initialised. The attack never trains the victim (`skip_model_
 | `model` | `FedCola_IMG_TXT` | client type: `FedCola_IMG` / `FedCola_TXT` / `FedCola_IMG_TXT` |
 | `dataset` | `CIFAR100_MM`, `Coco`, `Flickr30k` | `_img` / `_txt` suffix = unimodal client |
 | `img_indices` / `txt_indices` | `fedcola_img_block_img_emb` / `fedcola_txt_block_txt_emb` | MSGI subsets |
-| `steps`, `lr_io` | 13-lists | DCBA budget / per-stage peak lr (GAN path) |
+| `steps`, `lr_io` | 13-lists | DCBA budget / per-stage peak lr (GAN path). On the GAN path `img_lr` is **not used** (the image lr is `lr_io[layer]` with the `get_lr` schedule; logged as `[B06]`); `img_lr` applies only to GAN-free image optimisation |
 | `img_max_iterations` / `txt_max_iterations` | — | GAN-free image budget / text budget |
 | `restarts` | 4 | best restart chosen by gradient-match score |
-| `total_variation`, `patch_prior`, `image_norm` | 1e-4, 1e-5, 1e-6 | image regularisers |
+| `total_variation`, `patch_prior`, `image_norm` | 1e-4, 1e-5, 1e-6 (floors) | image regularisers; every paper preset sets `image_norm: 0` (off, shared by all methods; B12, owner 2026-12-07) |
 | `CLIP_*` | see §1 table | cross-modal term |
 | `num_exp`, `target_id`, `target_id_increment` | 10, 10, 10 | targets = validation indices `10, 20, …` |
 | `output_dir`, `exp_name` | — | run folder = `exp_name` + timestamp |

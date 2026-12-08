@@ -1,6 +1,6 @@
 # model = fedcola_d6 — FedCola with 6 transformer blocks ("FedCola-d6", paper l.388, 935); the primary victim.
 # --pretrained: the image path loads ImageNet-pretrained weights. The paper says "untrained network" (l.935):
-# ledger B13 (OWNER). Kept as the committed wrappers ran it.
+# ledger B13 — owner 2026-12-07: keep pretrained, correct the paper text.
 name: fedcola_d6
 cli:
   --model_name: mome_small_patch16_depth6

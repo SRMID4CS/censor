@@ -8,6 +8,12 @@ the same object as before) and the golden set (scripts/verify_refactor_equivalen
 Phase 2 (B01): `_gradient_closure` reads `CLIP_grad_mode` (src/attack/constants.py): the CLIP terms carry a gradient
 to the closure's own modality (default `full`); `legacy` is numerically the pre-fix closure (golden set).
 Phase 2 (B37): the text-side closure's CLIP weight is `CLIP_lambda_txt` (`clip_side_weight`; 'same' = legacy).
+Phase 2 (B11): gradient matching, C_m and Q_m use only parameters the dummy input can reach (`reachable_target`;
+`match_reachable_only: false` = legacy). Phase 2 (B10): an unknown confidence schedule / decay raises.
+Phase 2 (B12): the `image_norm` / `group_lazy` divisor is the H*W of the image actually optimised (`image_area`;
+`image_norm_from_input: false` = legacy `imsize_dict[dataset]**2`).
+Phase 2 (B38): unless `early_stop: none`, each call also stores `self._es_obs` = (gradient-matching loss, C_img,
+C_txt) for the stop rule of the joint loops (src/attack/early_stop.py); read only, the loss is unchanged.
 """
 import logging
 
@@ -19,7 +25,7 @@ from inversefed.metrics import total_variation as TV
 from utils.data_holder import DataHolder
 from utils.text_utils import de_embed_text, get_text_from_tokens
 
-from src.attack.constants import CLIP_GRAD_MODES, imsize_dict
+from src.attack.constants import CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, imsize_dict
 from src.attack.cross_modal import clip_image_embedding, clip_text_embedding, clip_text_embedding_st
 from src.attack.costs import reconstruction_costs
 from src.attack.priors import patch_prior_loss
@@ -35,8 +41,69 @@ def clip_side_weight(config, indices, weight):
     return weight if ('img' in indices or txt == 'same') else txt
 
 
+def reachable_target(target, unreachable):
+    """The target gradient with every parameter the dummy input cannot reach set to zero (Phase 2, ledger B11).
+
+    The victim's true gradient comes from token ids, so it includes the BERT word-embedding table (30522 x 384). The
+    dummy caption enters as `inputs_embeds`, never touches that table, and its gradient there is None (-> zeros). A
+    zero target on those parameters removes them from every cosine (dot product and both norms), from Q_m's
+    ||g' - g|| / ||g|| and from the l2 difference: the score then measures only what the attack can actually match,
+    so C_txt / Q_txt / the text matching cosine can reach 1. `unreachable` = per-parameter `grad is None` flags."""
+    return [torch.zeros_like(t) if u else t for t, u in zip(target, unreachable)]
+
+
+def image_area(config, x):
+    """Divisor of the `image_norm` / `group_lazy` priors (Phase 2, ledger B12): H * W of the image tensor `x` itself.
+
+    Legacy (`image_norm_from_input: false`) looked the size up by dataset name, `imsize_dict[dataset] ** 2`; that is
+    32**2 for `CIFAR100`, whose unimodal client feeds 224 x 224 images (golden G7 main.log: input (3, 224, 224)), so
+    the term was 49x stronger there than on `CIFAR100_MM`, and a dataset missing from the table raised KeyError."""
+    if config.get('image_norm_from_input', True):
+        return x.shape[-2] * x.shape[-1]
+    return imsize_dict[config['dataset']] ** 2
+
+
 class ClosureMixin:
     """Dummy image / caption init, `_gradient_closure` and `_score_trial`; mixed into GradientReconstructor."""
+
+    def _image_area(self, x):
+        """B12: `image_area` for this run; logs once which divisor is used (and the legacy one if it differs)."""
+        area = image_area(self.config, x)
+        if not getattr(self, '_b12_logged', False):
+            self._b12_logged = True
+            legacy = imsize_dict.get(self.config.get('dataset'))
+            legacy = 'n/a (dataset not in imsize_dict)' if legacy is None else legacy ** 2
+            logger.info(f"[B12] image_norm / group_lazy divisor = {area} (input {tuple(x.shape[-2:])}, "
+                        f"image_norm_from_input={self.config.get('image_norm_from_input', True)}); "
+                        f"legacy dataset-key divisor = {legacy}")
+        return area
+
+    def _match_target(self, target, raw_gradient):
+        """B11: the target gradient the closure / scorer compare with (`reachable_target`, cached per target).
+        `raw_gradient` is the dummy gradient BEFORE None -> zeros. `match_reachable_only: false` = legacy (unchanged)."""
+        if not self.config.get('match_reachable_only', True):
+            return target
+        unreachable = tuple(g is None for g in raw_gradient)
+        if not any(unreachable):
+            return target
+        cache = getattr(self, '_b11_cache', None)
+        if cache is None or cache[0] is not target or cache[1] != unreachable:   # holds `target`, so `is` is safe
+            self._b11_cache = (target, unreachable, reachable_target(target, unreachable))
+            self._log_unreachable(target, unreachable)
+        return self._b11_cache[2]
+
+    def _log_unreachable(self, target, unreachable):
+        """One INFO line per target: which parameters are excluded and the C_txt ceiling they imposed before B11."""
+        names = [n for (n, _), u in zip(self.model.named_parameters(), unreachable) if u]
+        sq = [t.detach().float().pow(2).sum().item() for t in target]
+        dropped = sum(s for s, u in zip(sq, unreachable) if u)
+        txt = select_indices_fedcola(self.model, select=["txt_embedding", "txt_blocks"])
+        txt_all = sum(sq[k] for k in txt)
+        txt_drop = sum(sq[k] for k in txt if unreachable[k])
+        ceiling = ((txt_all - txt_drop) / txt_all) ** 0.5 if txt_all > 0 else float('nan')
+        logger.info(f"[B11] excluded {len(names)} unreachable parameter(s) from matching / C_m / Q_m: {names}; "
+                    f"their share of ||target grad||^2: total {dropped / max(sum(sq), 1e-30):.4f}, text set "
+                    f"{txt_drop / max(txt_all, 1e-30):.4f} -> pre-fix C_txt ceiling {ceiling:.4f}")
 
     def _init_text_embeds(self, shape):
         """
@@ -134,6 +201,8 @@ class ClosureMixin:
             num_batch = num_images // batch_size
 
             total_loss = 0
+            es_watch = self.config.get('early_stop', 'none') != 'none'   # B38: observed by the joint loops
+            es_match, es_conf = 0.0, (None, None)
             if self.config['optim'] != "CMA-ES":
                 optimizer.zero_grad()
             self.model.zero_grad()
@@ -158,6 +227,7 @@ class ClosureMixin:
                 #     if g is None:
                 #         print(f"Parameter {p.shape} is unused in this forward pass.")
                 # Output would be like: "Parameter torch.Size([30522, 384]) is unused in this forward pass."
+                target = self._match_target(input_gradient[i], gradient)   # B11: before None -> zeros
                 gradient = [g if g is not None else torch.zeros_like(p) for g, p in zip(gradient, self.model.parameters())]
 
                 # Compute quality and confidence for each modality
@@ -166,13 +236,17 @@ class ClosureMixin:
 
                 # Compute L2-based quality for CLIP_fused_loss
                 if self.config['CLIP_fused_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT':
-                    self.quality_img = self.compute_quality(gradient, input_gradient[i], img_indices)
-                    self.quality_txt = self.compute_quality(gradient, input_gradient[i], txt_indices)
+                    self.quality_img = self.compute_quality(gradient, target, img_indices)
+                    self.quality_txt = self.compute_quality(gradient, target, txt_indices)
                 
                 # Compute cosine similarity-based confidence for CLIP_confidence_loss
                 if self.config['CLIP_confidence_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT':
-                    self.confidence_img = self.compute_confidence(gradient, input_gradient[i], img_indices)
-                    self.confidence_txt = self.compute_confidence(gradient, input_gradient[i], txt_indices)
+                    self.confidence_img = self.compute_confidence(gradient, target, img_indices)
+                    self.confidence_txt = self.compute_confidence(gradient, target, txt_indices)
+                if es_watch:   # B38: C_img / C_txt for the stop rule (read only: no graph, no RNG)
+                    with torch.no_grad():
+                        es_conf = (self.compute_confidence(gradient, target, img_indices).item(),
+                                   self.compute_confidence(gradient, target, txt_indices).item())
 
                 #apply defense
                 if self.config['defense_method'] is not None:
@@ -187,9 +261,11 @@ class ClosureMixin:
                         mask = input_gradient[0][-2][0]!=0
                         gradient[-2] = gradient[-2] * mask
                 torch.cuda.empty_cache()
-                rec_loss = reconstruction_costs([gradient], input_gradient[i],
+                rec_loss = reconstruction_costs([gradient], target,
                                                 cost_fn=self.config['cost_fn'], indices=indices,
                                                 weights=self.config['weights'], model = self.model)
+                if es_watch:   # B38: the gradient-matching loss alone (the plateau rule ignores the priors)
+                    es_match += rec_loss.item()
 
                 if self.config['total_variation'] > 0 and (self.config['model'] == 'FedCola_IMG' or self.config['model'] == 'FedCola_IMG_TXT') and ('img' in modality):
                     tv_loss = TV(x_trial)
@@ -204,11 +280,11 @@ class ClosureMixin:
                     rec_loss += self.config['bn_stat'] * bn_loss
                     losses[1] = bn_loss.item()
                 if self.config['image_norm'] > 0:
-                    norm_loss = torch.norm(x_trial, 2) / (imsize_dict[self.config['dataset']] ** 2)
+                    norm_loss = torch.norm(x_trial, 2) / self._image_area(x_trial)   # B12
                     rec_loss += self.config['image_norm'] * norm_loss
                     losses[2] = norm_loss.item()
                 if self.do_group_mean and self.config['group_lazy'] > 0:
-                    group_loss =  torch.norm(x_trial - self.group_mean, 2) / (imsize_dict[self.config['dataset']] ** 2)
+                    group_loss =  torch.norm(x_trial - self.group_mean, 2) / self._image_area(x_trial)   # B12
                     rec_loss += self.config['group_lazy'] * group_loss
                     losses[3] = group_loss.item()
                 if self.config['z_norm'] > 0:
@@ -327,9 +403,16 @@ class ClosureMixin:
                     
                     # Dynamic lambda scheduling based on confidence
                     schedule_mode = self.config.get('CLIP_confidence_schedule', False)
+                    if schedule_mode not in CLIP_CONF_SCHEDULES:   # B10: used to fall back to global_avg silently
+                        raise ValueError(f"CLIP_confidence_schedule={schedule_mode!r} is not one of "
+                                         f"{CLIP_CONF_SCHEDULES} (ledger B10)")
+                    conf = global_confidence   # B10: the C the schedule uses (logged below); static: average
                     if schedule_mode:
                         alpha = self.config.get('CLIP_confidence_alpha', 2.0)
                         decay_type = self.config.get('CLIP_conf_shed_decay', 'exponential')
+                        if decay_type not in CLIP_CONF_DECAYS:     # B10: used to fall back to exponential silently
+                            raise ValueError(f"CLIP_conf_shed_decay={decay_type!r} is not one of {CLIP_CONF_DECAYS} "
+                                             "(ledger B10)")
 
                         # Compute confidence value based on schedule mode
                         if schedule_mode == 'global_avg':
@@ -338,9 +421,6 @@ class ClosureMixin:
                             conf = torch.min(self.confidence_img, self.confidence_txt)
                         elif schedule_mode == 'modality_specific':
                             conf = self.confidence_img if 'img' in indices else self.confidence_txt
-                        else:
-                            # Fallback to global average for unknown modes
-                            conf = (self.confidence_img + self.confidence_txt) / 2.0
 
                         # Compute lambda_cross based on decay type
                         lambda_0 = clip_side_weight(self.config, indices, self.lambda_cross_initial)   # B37: per side
@@ -371,12 +451,15 @@ class ClosureMixin:
                     sim_cross = torch.nn.functional.cosine_similarity(z_img, z_txt, dim=-1).mean()
                     if sim_cross > self.config['CLIP_convergence_threshold']:
                         logger.info(f"Confidence-based cross-modal convergence: sim={sim_cross:.4f}, "
-                                  f"confidence={global_confidence:.4f}")
+                                  f"confidence={conf:.4f} (C_img={self.confidence_img:.4f}, "
+                                  f"C_txt={self.confidence_txt:.4f}, schedule={schedule_mode})")   # B10
                     
                     losses[6] = clip_confidence_loss.item()
 
                 total_loss += rec_loss
 
+            if es_watch:
+                self._es_obs = (es_match, *es_conf)
             if self.config['optim'] != "CMA-ES":
                 total_loss.backward()
             return total_loss
@@ -410,6 +493,7 @@ class ClosureMixin:
             gradient = torch.autograd.grad(loss, self.model.parameters(), create_graph=False, allow_unused=True)
             # Fix to allow unused since the attack bypasses the BERT model,
             # only the positional and type encodings are used and doesn't participate in the loss
+            target = self._match_target(input_gradient[i], gradient)   # B11: before None -> zeros
             gradient = [g if g is not None else torch.zeros_like(p) for g, p in zip(gradient, self.model.parameters())]
             gradient = [grad for grad in gradient]
             #apply defense
@@ -425,7 +509,7 @@ class ClosureMixin:
                     mask = input_gradient[0][-2][0]!=0
                     gradient[-2] = gradient[-2] * mask
 
-            rec_loss = reconstruction_costs([gradient], input_gradient[i],
+            rec_loss = reconstruction_costs([gradient], target,
                                     cost_fn=self.config['cost_fn'], indices=indices,
                                     weights=self.config['weights'], model = self.model)
             total_loss += rec_loss

@@ -8,6 +8,10 @@ the same object as before) and the golden set (scripts/verify_refactor_equivalen
 Phase 2 (B04/B05): `joint_shared_recon` (default True) — one reconstruction per modality, each owned by its own
 optimiser; a closure reads the other modality's current reconstruction detached. False = the pre-fix structure
 (GAN path: text matched against an optimised copy of the random init image; GAN-free: both optimisers own both).
+Phase 2 (B38): `early_stop` (default 'stop') — the text optimiser of each restart stops at its matching-loss plateau
+(GAN path: only once the image search has ended; the image runs its budget unless `early_stop_img_plateau`);
+each side records the step where its confidence C_m first held >= theta (with a snapshot, returned as an extra
+result entry); 'trace' only logs, 'none' = the pre-B38 loops. Rules and the GAN-layer handling: src/attack/early_stop.py.
 """
 import logging
 
@@ -27,6 +31,7 @@ from utils.text_utils import (de_embed_text, get_true_length, infer_label_length
                               infer_label_perfect_match)
 
 from src.attack.constants import save_interval
+from src.attack.early_stop import converged_entry, new_run
 from src.attack.gifd import SphericalOptimizer
 
 logger = logging.getLogger("inversefed.reconstruction_algorithms")  # the same logger object as before the move
@@ -85,6 +90,9 @@ class JointMixin:
                 self.config['image_norm'] = -1
                 self.config['group_lazy'] = -1
         
+        self._es = new_run(self.config, self.config['restarts'])   # B38: None for early_stop='none'
+        self.early_stop_report = None
+
         if self.config['img_recon_method'] == 'GAN_free' and self.config['txt_recon_method'] == 'GAN_free':
             x_i_hat, x_t_hat = self.joint_reconstructor()
             _, best_score_i, x_i_hat_best, _, _ = self.choose_optimal(x_i_hat, x_t_hat, dryrun=dryrun, indices=self.config.get('img_indices'))
@@ -92,10 +100,18 @@ class JointMixin:
             stats_gp = {}
             stats_gp['opt'] = best_score_i + best_score_t
             ans.append(['joint'] + [x_i_hat_best, stats_gp, x_t_hat_best])
+            if self._es is not None:   # B38: the result at the convergence points, next to the final one
+                entry = converged_entry(self, self._es, 'joint_es_converged', x_i_hat, x_t_hat,
+                                        self.config.get('img_indices'), self.config.get('txt_indices'))
+                if entry is not None:
+                    ans.insert(0, entry)   # first: the run loop takes the text metrics from the LAST entry
 
         elif self.config['img_recon_method'] == 'GAN_based' and self.config['txt_recon_method'] == 'GAN_free':
             ans = self.joint_inter_optimizer()
 
+        if self._es is not None:   # B38: per restart and side: steps run, convergence step, plateaus, stop reason
+            self._es.log_summary()
+            self.early_stop_report = self._es.report()
         logger.info(f'Total time: {time.time()-start_time}.')
         return ans
 
@@ -146,6 +162,11 @@ class JointMixin:
             res[i] = [prefix + f'layer{i}', opt_img.detach().clone(), stats, opt_label.detach().clone() if opt_label is not None else None]
             res.append(['Best_' + prefix + 'first_' + str(i) + '_layer' , best_layer_img, best_layer_score, best_layer_label])
 
+        if self._es is not None:   # B38: the result at the convergence points, next to the per-layer ones
+            entry = converged_entry(self, self._es, prefix + 'es_converged', x_i_hat, x_t_hat,
+                                    self.config['img_indices'], self.config['txt_indices'])
+            if entry is not None:
+                res.insert(0, entry)   # first: the run loop takes the text metrics from the LAST entry
         return res
 
     def invert_biggan(self, dummy_z, labels, start_layer, steps, index):
@@ -155,11 +176,24 @@ class JointMixin:
         logger.info("The start_layer:{}".format(start_layer))
         logger.info(f"Running round {index + 1} / {len(self.config['steps'])} of GIFD.")
 
-        text_recon_completed = index * steps >= self.txt_max_iterations
+        # B07 (Phase 2): text steps already run = the sum of the EARLIER layers' steps (legacy used index * steps, the
+        # current layer's count times its index: wrong whenever the DCBA steps differ per layer, e.g. gaussian).
+        txt_done = sum(int(s) for s in self.config['steps'][:index])
+        text_recon_completed = txt_done >= self.txt_max_iterations
 
         learning_rate = self.config['lr_io'][index]
+        if index == 0:   # B06: the Adam below is built with img_lr, but every step overwrites it from lr_io
+            logger.info(f"[B06] GAN path: image lr per layer = lr_io[layer] with the get_lr schedule; "
+                        f"img_lr={self.config.get('img_lr')} is not used here")
 
-        _x = [None for _ in range(self.config['restarts'])] 
+        _x = [None for _ in range(self.config['restarts'])]
+
+        es = self._es   # B38 (None = the pre-B38 loop)
+        if es is not None:
+            # the text never gets more steps than the image loop has (decision 2026-12-07): stopping only saves
+            txt_cap = min(self.txt_max_iterations, sum(int(s) for s in self.config['steps']))
+            last_layer = index == len(self.config['steps']) - 1
+            dm, ds = self.mean_std
 
         self.G_io.start_layer = start_layer
 
@@ -216,8 +250,38 @@ class JointMixin:
 
             text_optimizer = self.text_optimizers[trial]
 
+            run_steps = steps
+            if es is not None:   # B38
+                if es.image_done[trial]:
+                    run_steps = 0   # the image search has stopped: this layer only passes the latent through
+                else:
+                    es.mon[trial]['img'].new_segment(index)
+                    es.mon[trial]['txt'].new_segment(index)   # the text is matched against a new image layer
+                es.mon[trial]['txt'].segment = index
+
+                def es_text_step(text_losses):
+                    """B38: one text step against the current image (its own stop rule); None when none ran."""
+                    m = es.mon[trial]['txt']
+                    if m.stopped or self.config['txt_recon_method'] != 'GAN_free':
+                        return None
+                    if m.steps >= txt_cap:
+                        m.stop('budget')
+                        return None
+                    text_closure = self._gradient_closure(text_optimizer, _x[trial].detach(), self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality)
+                    loss = text_closure()
+                    text_optimizer.step()
+                    if es.observe(self, trial, 'txt', lambda: labels_opt.detach().clone(), layer=index):
+                        moving = not es.image_done[trial]   # the text may stop only once the image search ended
+                        stop_txt = es.stops_on('txt', gan_image_moving=moving)
+                        es.note_plateau(trial, 'txt', 'stop' if stop_txt else es.idle_action('txt'), layer=index)
+                        if stop_txt:
+                            m.stop('plateau')
+                    if m.steps >= txt_cap:
+                        m.stop('budget')
+                    return loss
+
             # logger.info("_invert z:{}".format(z.shape))
-            pbar = tqdm(range(steps))
+            pbar = tqdm(range(run_steps))
             # self.match_min = np.inf
             
             # c = torch.nn.functional.one_hot(self.labels, num_classes = self.fl_setting['num_classes']).to(self.input_gradient[0].device)
@@ -226,6 +290,13 @@ class JointMixin:
             #log ys arg max index
             if start_layer == 0 and self.config['init_ys'] == 'optim':
                 logger.info(f"[start] ys arg max index of trial {trial}: {self.ys[trial].detach().clone().argmax(dim=1).cpu().numpy()}")
+
+            if run_steps == 0:   # B39: a 0-step layer only passes the current latent / ys through the generator once
+                ys_for_gen = (torch.nn.functional.softmax(self.ys[trial], dim=-1).to(self.device)
+                              if start_layer == 0 and self.config['init_ys'] == 'optim' else self.ys[trial])
+                with torch.no_grad():
+                    _x[trial] = self.gen_dummy_data(self.G_io, self.config['generative_model'], dummy_z[trial],
+                                                    gen_outs=self.gen_outs[trial], ys=ys_for_gen, start_layer=start_layer)
 
             for current_step in pbar:
                 # img_gen = self.generator(z, c.float(), 1)
@@ -260,7 +331,33 @@ class JointMixin:
                                                         self.config['max_radius_gen_out'][index])
                         self.gen_outs[trial][-1].data = (prev_gen_out + deviation).data
 
-                if self.txt_max_iterations >= index*steps + current_step and self.config['txt_recon_method'] == 'GAN_free':
+                if es is not None:   # B38: the image this step matched (= the layer's result if it ended here)
+                    img_plateau = es.observe(self, trial, 'img', lambda: torch.max(torch.min(_x[trial].detach().clone(), (1 - dm) / ds), -dm / ds), layer=index)
+                    ran = es_text_step(text_losses)
+                    text_rec_loss = ran if ran is not None else torch.tensor(0.0)
+                    txt_it = es.mon[trial]['txt'].steps - 1
+                    if ran is not None and self.config['save_intermediate_at_txt'] > 0 and txt_it % self.config['save_intermediate_at_txt'] == 0:
+                        logger.info(f'Saving/logging intermediate TXT at iteration {txt_it}...')
+                        for num_txt in range(self.num_images):
+                            recon_sentence, tokens = de_embed_text(labels_opt[num_txt], bert_embedding=data_holder.get('bert_embedding'), tokenizer=data_holder.get('bert_tokenizer'))
+                            logger.info(f'Recon Sentence : {recon_sentence}')
+                    pbar.set_description(f" Rec. loss: {rec_loss.item():7.4f} | CLIP: {losses[6]:7.4f} || Text. loss: {text_rec_loss.item():7.4f} | CLIP: {text_losses[6]:7.4f} ")
+                    if img_plateau:
+                        m = es.mon[trial]['img']
+                        if not es.stops_on('img'):
+                            es.note_plateau(trial, 'img', es.idle_action('img'), layer=index)
+                        elif m.conv_step is not None or last_layer:   # converged earlier, or nothing left: stop
+                            es.note_plateau(trial, 'img', 'stop image search', layer=index)
+                            m.stop('plateau')
+                            es.image_done[trial] = True
+                            break
+                        else:                                          # not converged: try the next layer
+                            es.note_plateau(trial, 'img', 'next layer', layer=index)
+                            break
+                    continue
+
+                # B07: running text step count; `<` gives exactly txt_max_iterations steps (legacy `>=` gave one more)
+                if txt_done + current_step < self.txt_max_iterations and self.config['txt_recon_method'] == 'GAN_free':
                     img_for_text = _x[trial].detach() if shared_recon else img_for_text_opt
                     text_closure = self._gradient_closure(text_optimizer, img_for_text, self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality)
                     text_rec_loss = text_closure()
@@ -272,8 +369,8 @@ class JointMixin:
                         logger.info("Text reconstruction for this step is skipped.")
                         text_recon_completed = True
 
-                if self.config['save_intermediate_at_txt'] > 0 and ((index*steps + current_step) % self.config['save_intermediate_at_txt'] == 0):
-                    logger.info(f'Saving/logging intermediate TXT at iteration {(index*steps + current_step)}...')
+                if self.config['save_intermediate_at_txt'] > 0 and ((txt_done + current_step) % self.config['save_intermediate_at_txt'] == 0):   # B07
+                    logger.info(f'Saving/logging intermediate TXT at iteration {(txt_done + current_step)}...')
                     for num_txt in range(self.num_images):
                         recon_sentence, tokens = de_embed_text(labels_opt[num_txt], bert_embedding=data_holder.get('bert_embedding'), tokenizer=data_holder.get('bert_tokenizer'))
                         logger.info(f'Recon Sentence : {recon_sentence}')
@@ -303,6 +400,15 @@ class JointMixin:
                 # Project into image space
                 _x[trial].data = torch.max(torch.min(_x[trial], (1 - dm) / ds), -dm / ds)
                 _x[trial].data = torch.max(torch.min(_x[trial], (1 - dm) / ds), -dm / ds)
+
+            if es is not None:   # B38
+                if last_layer and not es.image_done[trial]:   # the last layer ran out: the image budget is spent
+                    es.mon[trial]['img'].stop('budget')
+                    es.image_done[trial] = True
+                if es.image_done[trial]:   # the text continues alone against the frozen image, to its own stop
+                    tail_losses = [0, 0, 0, 0, 0, 0, 0]
+                    while es_text_step(tail_losses) is not None:
+                        pass
 
             #log ys arg max index
             if start_layer == 0 and self.config['init_ys'] == 'optim':
@@ -402,17 +508,32 @@ class JointMixin:
                         self.dummy_z = None
     
                     shared_recon = self.config['joint_shared_recon']   # B05: the other modality is read detached
-                    if self.config['img_recon_method'] == 'GAN_free' and iteration < self.img_max_iterations:
+                    es = self._es   # B38 (None = the pre-B38 loop): a stopped side is frozen, the other goes on
+                    if self.config['img_recon_method'] == 'GAN_free' and iteration < self.img_max_iterations and (es is None or not es.mon[trial]['img'].stopped):
                         txt_for_img = x_t_hat_to_opt[trial].detach() if shared_recon else x_t_hat_to_opt[trial]
                         image_closure = self._gradient_closure(image_optimizer[trial], x_i_hat_to_opt[trial], self.input_data, txt_for_img, image_losses, indices=self.config.get('img_indices'), modality='img')
                         image_rec_loss = image_optimizer[trial].step(image_closure)
                         image_rec_loss = image_rec_loss.item()
+                        if es is not None:   # snapshot = the image as returned had the run ended at this step
+                            if es.observe(self, trial, 'img', lambda: torch.max(torch.min(x_i_hat_to_opt[trial].detach().clone(), (1 - dm) / ds), -dm / ds)):
+                                es.note_plateau(trial, 'img', 'stop' if es.stops_on('img') else es.idle_action('img'))
+                                if es.stops_on('img'):
+                                    es.mon[trial]['img'].stop('plateau')
+                            if iteration == self.img_max_iterations - 1:
+                                es.mon[trial]['img'].stop('budget')
 
-                    if self.config['txt_recon_method'] == 'GAN_free' and iteration < self.txt_max_iterations:
+                    if self.config['txt_recon_method'] == 'GAN_free' and iteration < self.txt_max_iterations and (es is None or not es.mon[trial]['txt'].stopped):
                         img_for_txt = x_i_hat_to_opt[trial].detach() if shared_recon else x_i_hat_to_opt[trial]
                         text_closure = self._gradient_closure(text_optimizer[trial], img_for_txt, self.input_data, x_t_hat_to_opt[trial], text_losses, indices=self.config.get('txt_indices'), modality='txt')
                         text_rec_loss = text_optimizer[trial].step(text_closure)
                         text_rec_loss = text_rec_loss.item()
+                        if es is not None:
+                            if es.observe(self, trial, 'txt', lambda: x_t_hat_to_opt[trial].detach().clone()):
+                                es.note_plateau(trial, 'txt', 'stop' if es.stops_on('txt') else es.idle_action('txt'))
+                                if es.stops_on('txt'):
+                                    es.mon[trial]['txt'].stop('plateau')
+                            if iteration == self.txt_max_iterations - 1:
+                                es.mon[trial]['txt'].stop('budget')
 
                     if self.config['lr_decay'] and not self.config['optim'] == 'CMA-ES':
                         image_scheduler[trial].step()
@@ -475,6 +596,10 @@ class JointMixin:
                         break
 
                 if early_stopping:
+                    break
+
+                if self._es is not None and all(m.stopped for sides in self._es.mon for m in sides.values()):
+                    logger.info(f"[B38] every optimiser has stopped: joint loop ends after iteration {iteration}")
                     break
 
                 if iteration == self.img_max_iterations -1:

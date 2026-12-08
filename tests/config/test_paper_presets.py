@@ -101,7 +101,7 @@ def test_t9_compared_methods_share_components_and_victim(model):
     assert len(argvs) == 1                                                  # identical FedCola CLI (victim, seq_len, ...)
 
 
-@pytest.mark.xfail(strict=True, reason="OWNER: committed floors use image_norm 1e-06 for GIFD and 0 for IG; "
-                                       "EXPERIMENTS.md §5 asks for identical image-norm weights across compared methods")
 def test_t9_image_norm_is_shared_across_methods():
-    assert len({_flat(a)[1]["image_norm"] for a in ATTACKS}) == 1
+    """Owner 2026-12-07 (ledger B12): the image-norm prior is off (0) for every paper method (phase2_defaults.yaml);
+    the committed floors (1e-06 GIFD-type, 0 IG) stay for the golden / floor presets."""
+    assert {_flat(a)[1]["image_norm"] for a in ATTACKS} == {0}

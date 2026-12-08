@@ -11,6 +11,22 @@ flat:
   CLIP_lambda_txt: ${attack.clip_lambda_txt}   # B37: the text-side closure's CLIP weight (src/attack/closure.py)
   norm_from_victim: true       # B02: denormalise with the victim loader's own Normalize (src/pipeline/image_space.py)
   metrics_pixel_space: true    # B03: PSNR / SSIM / LPIPS all on [0, 1] images
+  match_reachable_only: true   # B11: match / C_m / Q_m only on parameters the dummy can reach (src/attack/closure.py)
+  image_norm_from_input: true  # B12: image_norm / group_lazy divided by the H*W of the optimised image (closure.py)
+  early_stop: stop             # B38: the GAN-free text stops at its matching-loss plateau; both sides record where C_m >= theta
+                               # (src/attack/early_stop.py); 'trace' = log only (full budget), 'none' = pre-B38
+  early_stop_conf_img: 0.975   # B38 theta_img  -- theta, P, W, delta from the step-3 logging run (owner 2026-12-08;
+                               # 1 target, captures/phase2/b38_log)
+  early_stop_conf_txt: 0.995   # B38 theta_txt
+  early_stop_patience: 50      # B38 P: consecutive steps with C_m >= theta
+  early_stop_window: 1000      # B38 W: plateau window (steps)
+  early_stop_delta: 0.01       # B38 delta: plateau when the best matching loss improves < 1 % over W steps
+  early_stop_img_plateau: false  # B38: the image runs its budget (its plateau only logged; it fires before GIFD's
+                               # end-of-layer anneal and IG's lr decays)
+  early_stop_gan_txt_plateau: false  # B38: GAN path (CXGIA, GIFD): the text stops only once the image search has ended
+                               # (with the defaults: never early); a frozen text cost the image 0.5 dB (b38_cmp)
+  image_norm: 0                # B12 / T9, owner 2026-12-07: the image-norm prior is OFF for every method (shared
+                               # component; floors: 1e-6 GIFD-type, IG off in code; the term was ~8e-9 vs a 0.15-0.3 loss)
 # lambda_cross^(0) per modality for every CLIP method preset (ledger B37; EXPERIMENTS.md §3.0 has the tuning record).
 #   clip_lambda_img -> the term weight (ig_mmgia, gifd_mmgia: CLIP_fused_loss; cwf, cwsf, cxgia: CLIP_confidence_loss),
 #                      used by the image-side closure; it is also the term's on/off gate (<= 0 switches the term off
