@@ -125,9 +125,13 @@ PHASE2_CHANGED = {
     ("MultimodalJointGradientReconstructor", "gen_dummy_data"): "B33 deterministic area resize on CUDA",
     ("FedAvgReconstructor", "gen_dummy_data"): "B33 deterministic area resize on CUDA",
     ("GradientReconstructor", "_score_trial"): "B11 match_reachable_only (tests/attack/test_reachable.py)",
-    ("MultimodalJointGradientReconstructor", "reconstruct"): "B38 early_stop (tests/attack/test_early_stop.py)",
-    ("MultimodalJointGradientReconstructor", "joint_inter_optimizer"): "B38 early_stop: convergence entry",
+    ("MultimodalJointGradientReconstructor", "reconstruct"): "B38 early_stop (tests/attack/test_early_stop.py); B40 tracker",
+    ("MultimodalJointGradientReconstructor", "joint_inter_optimizer"): "B38 early_stop: convergence entry; B40 restart",
     ("MultimodalJointGradientReconstructor", "_score_trial"): "B11 match_reachable_only (tests/attack/test_reachable.py)",
+    # B40: one added line records the chosen restart (self.last_optimal_index); the return value is unchanged
+    ("GradientReconstructor", "choose_optimal"): "B40 records the chosen restart (tests/attack/test_text_convergence.py)",
+    ("MultimodalJointGradientReconstructor", "choose_optimal"): "B40 records the chosen restart",
+    ("FedAvgReconstructor", "choose_optimal"): "B40 records the chosen restart (inherited; FedAvg itself untouched, D4)",
 }
 # Phase-2 additions to module constants (the frozen value plus exactly these keys).
 PHASE2_CONSTANT_ADDITIONS = {"DEFAULT_CONFIG": {"CLIP_grad_mode": "full", "CLIP_text_tau": "auto",
@@ -136,7 +140,8 @@ PHASE2_CONSTANT_ADDITIONS = {"DEFAULT_CONFIG": {"CLIP_grad_mode": "full", "CLIP_
                                                 "early_stop": "stop", "early_stop_conf_img": 0.975,  # B38
                                                 "early_stop_conf_txt": 0.995, "early_stop_patience": 50,
                                                 "early_stop_window": 1000, "early_stop_delta": 0.01,
-                                                "early_stop_img_plateau": False, "early_stop_gan_txt_plateau": False}}
+                                                "early_stop_img_plateau": False, "early_stop_gan_txt_plateau": False,
+                                                "text_convergence": "reported"}}
 
 
 @pytest.mark.parametrize("cls_name,meth", [

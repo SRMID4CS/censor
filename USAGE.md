@@ -101,7 +101,7 @@ The text never gets more steps than the image loop has. `CLIP_confidence_schedul
 Change one with `attack.flat.<key>=…` (e.g. `attack.flat.CLIP_grad_mode=image`). To rerun the **pre-fix** behaviour, add
 `+attack.flat.CLIP_grad_mode=legacy`-style overrides for every key of `src/attack/constants.LEGACY_PINS`
 (`attack.flat.CLIP_grad_mode=legacy attack.flat.joint_shared_recon=false attack.flat.deterministic=false
-attack.flat.project=false attack.flat.norm_from_victim=false attack.flat.metrics_pixel_space=false attack.flat.match_reachable_only=false attack.flat.image_norm_from_input=false attack.flat.early_stop=none`; `project`: the committed `true` never reached the reconstructor before Phase 2, B36) plus
+attack.flat.project=false attack.flat.norm_from_victim=false attack.flat.metrics_pixel_space=false attack.flat.match_reachable_only=false attack.flat.image_norm_from_input=false attack.flat.early_stop=none attack.flat.text_metrics=legacy attack.flat.text_convergence=legacy`; `project`: the committed `true` never reached the reconstructor before Phase 2, B36) plus
 `attack.clip_lambda_img=0.01 attack.clip_lambda_txt=same` and the old seed (`attack.flat.set_seed=123` GAN-based, `null` GAN-free). The golden presets
 carry those pins. Flat YAMLs run through the legacy shims get the new reconstructor defaults (`full`, shared recon,
 deterministic) unless they set the keys.
@@ -153,14 +153,15 @@ is always randomly initialised. The attack never trains the victim (`skip_model_
 | SSIM | `*_ssim` | de-normalised, clamped `[0,1]` (B03 fix; legacy pin `metrics_pixel_space: false` = victim-normalised tensors) |
 | LPIPS VGG / Alex | `*_lpips(vgg)`, `*_lpips(alex)` | de-normalised `[0,1]`, mapped to `[-1,1]` by LPIPS (`normalize=True`) (B03) |
 | image MSE | `*_mse_i` | de-normalised |
-| BLEU, ROUGE, text convergence | `table_Metrics_Text.csv` | token strings |
+| BLEU, ROUGE | `table_Metrics_Text.csv`: unprefixed = the last (reported) result entry; `<entry>_bleu`, `<entry>_rouge1` (rouge2, rougeL, rougeLsum) = every result entry (incl. `es_converged`) | the caption only: tokens between the first [CLS] and the first [SEP], special tokens dropped, on both sides (B16, `text_metrics: clean`; legacy pin `legacy` = the raw strings with [CLS] / [SEP] / [PAD], which scored an exact caption BLEU 0.35) |
+| text convergence | `table_Metrics_Text.csv`: `length_infered`, `length_iter`, `inferred_length`, `true_length`, `perfect_match`, `perf_iter` | first text step at which the reported restart's caption had the true [CLS]..[SEP] length / equalled the ground truth (-1 = never); checked after every text step on both joint paths (B40, `text_convergence: reported`; legacy pin `legacy` = GAN-free only, the first restart to get there, every 50 iterations) |
 
 **Report the `Best_first_12_layer_*` columns** for GIFD-based runs (owner decision D2).
 
 | File | Location | Content |
 |---|---|---|
 | `table_Metrics.csv` | `epoch_0/` | one wide row per target, all result rows × metrics |
-| `table_Metrics_Text.csv` | `epoch_0/` | BLEU / ROUGE / convergence per target |
+| `table_Metrics_Text.csv` | `epoch_0/` | BLEU / ROUGE (last entry + per entry) / text convergence per target |
 | `<row>/<tid>_gen.png`, `<tid>_gen.txt` | `epoch_0/<row>/` | reconstruction |
 | `<tid>_gt.png`, `<tid>_gt.txt` | `epoch_0/` | ground truth |
 | `main.log`, `experiment_config_<ts>.yml` | run root | log, copy of the YAML |

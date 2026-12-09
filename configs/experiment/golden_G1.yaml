@@ -26,4 +26,6 @@ override:
   _add_match_reachable_only: false # B11: the pre-fix matching incl. the unreachable word-embedding block
   _add_image_norm_from_input: false # B12: the pre-fix image_norm divisor imsize_dict[dataset]**2
   _add_early_stop: 'none'          # B38: the pre-fix loops (full budget, no monitoring)
+  _add_text_metrics: 'legacy'      # B16: BLEU / ROUGE on the raw strings ([CLS] / [SEP] / [PAD] included)
+  _add_text_convergence: 'legacy'  # B40: one shared record, GAN-free only, every 50 iterations
   project: false                 # B36: the committed `project: true` never reached the reconstructor before Phase 2

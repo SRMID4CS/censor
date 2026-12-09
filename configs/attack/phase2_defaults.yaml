@@ -25,6 +25,10 @@ flat:
                                # end-of-layer anneal and IG's lr decays)
   early_stop_gan_txt_plateau: false  # B38: GAN path (CXGIA, GIFD): the text stops only once the image search has ended
                                # (with the defaults: never early); a frozen text cost the image 0.5 dB (b38_cmp)
+  text_metrics: clean          # B16: BLEU / ROUGE on the caption only (between [CLS] and the first [SEP], no special
+                               # tokens), one column set per result entry (src/pipeline/text_metrics.py)
+  text_convergence: reported   # B40: length / exact-match steps per restart, every text step, both joint paths; the
+                               # reported restart's record (src/attack/text_convergence.py)
   image_norm: 0                # B12 / T9, owner 2026-12-07: the image-norm prior is OFF for every method (shared
                                # component; floors: 1e-6 GIFD-type, IG off in code; the term was ~8e-9 vs a 0.15-0.3 loss)
 # lambda_cross^(0) per modality for every CLIP method preset (ledger B37; EXPERIMENTS.md §3.0 has the tuning record).

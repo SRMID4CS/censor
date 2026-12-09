@@ -31,26 +31,39 @@ def system_startup(args=None, defs=None):
         print(f'GPU : {torch.cuda.get_device_name(device=device)}')
     return setup
 
+def _append_row(table, row):
+    """`table.append(row, ignore_index=True)` as pandas 1.x did it (pandas 2.0 removed DataFrame.append): the dict
+    becomes a one-row frame with inferred dtypes, then concat. Byte-identical CSVs on pandas 1.5.3, including the
+    quirk that an all-numeric row turns int values into floats (target_id 10 -> 10.0; tests/pipeline/test_save_to_table.py)."""
+    row_df = pd.Series(row).to_frame().T.infer_objects()
+    return pd.concat([table, row_df], ignore_index=True, sort=False)
+
+
 def save_to_table(out_dir, name, dryrun, **kwargs):
-    """Save keys to .csv files. Function adapted from Micah."""
+    """Save keys to .csv files. Function adapted from Micah.
+
+    Phase 2 (B14): no `DataFrame.append` (removed in pandas 2.0, where this crashed at the first table) and no catch-all
+    `except`: a new table only when the file is missing; a table that exists but cannot be read is moved aside to
+    `<file>.corrupt-<time>` with a warning (it used to be silently replaced, losing its rows)."""
     # Check for file
     if not os.path.isdir(out_dir):
         os.makedirs(out_dir)
     fname = os.path.join(out_dir, f'table_{name}.csv')
     fieldnames = list(kwargs.keys())
 
-    # Read or write header
-    try:
-        if os.path.isfile(fname):
+    old_table = None
+    if os.path.isfile(fname):
+        try:
             old_table = pd.read_csv(fname)
-        data = old_table.append(kwargs, ignore_index=True)
-        # with open(fname, 'r') as f:
-        #     reader = csv.reader(f, delimiter='\t')
-        #     header = [line for line in reader][0]
-    except Exception as e:
+        except (pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeDecodeError) as e:
+            aside = f'{fname}.corrupt-{datetime.datetime.now().strftime("%Y%m%d%H%M%S")}'
+            os.replace(fname, aside)
+            print(f'WARNING [B14]: could not read {fname} ({type(e).__name__}: {e}); moved it to {aside}')
+    if old_table is not None:
+        data = _append_row(old_table, kwargs)
+    else:
         print('Creating a new .csv table...')
-        data = pd.DataFrame(columns = fieldnames)
-        data = data.append(kwargs, ignore_index=True)
+        data = _append_row(pd.DataFrame(columns = fieldnames), kwargs)
     if not dryrun:
         # Add row for this experiment
         data.to_csv(fname, index=None)

@@ -11,7 +11,7 @@ checks only:
     `CLIP_lambda_txt` is 'same' or >= 0 (B37), `CLIP_confidence_schedule` / `CLIP_conf_shed_decay` are known values
     (B10), `match_reachable_only` (B11) and `image_norm_from_input` (B12) are booleans, `early_stop` is a known
     mode with theta in [0, 1], delta >= 0, integer patience / window >= 1 and boolean early_stop_img_plateau /
-    early_stop_gan_txt_plateau (B38),
+    early_stop_gan_txt_plateau (B38), `text_metrics` (B16) and `text_convergence` (B40) are known modes,
     `joint_shared_recon` (B04/B05) and `deterministic` (B33) are booleans (a typo would otherwise fail only inside
     the first closure, or a string 'false' would read as true).
 Keys the *entry script* reads directly before the reconstructor (the B31 class: CLIP_loss, patch_prior,
@@ -21,7 +21,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.attack.constants import CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, EARLY_STOP_MODES
+from src.attack.constants import (CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, EARLY_STOP_MODES,
+                                  TEXT_CONVERGENCE_MODES, TEXT_METRICS_MODES)
 
 _KNOWN_OPTIM = {"joint", "GAN_based", "GAN_free"}
 
@@ -76,4 +77,8 @@ def validate_legacy_cfg(flat: dict[str, Any]) -> dict[str, Any]:
         v = flat.get(key)
         if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 1):
             raise ValueError(f"{key}={v!r} must be an integer >= 1 (ledger B38)")
+    for key, modes, bug in (("text_metrics", TEXT_METRICS_MODES, "B16"),
+                            ("text_convergence", TEXT_CONVERGENCE_MODES, "B40")):
+        if key in flat and flat[key] not in modes:
+            raise ValueError(f"{key}={flat[key]!r} is not one of {modes} (ledger {bug})")
     return flat

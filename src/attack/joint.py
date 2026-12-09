@@ -33,6 +33,7 @@ from utils.text_utils import (de_embed_text, get_true_length, infer_label_length
 from src.attack.constants import save_interval
 from src.attack.early_stop import converged_entry, new_run
 from src.attack.gifd import SphericalOptimizer
+from src.attack.text_convergence import new_tracker
 
 logger = logging.getLogger("inversefed.reconstruction_algorithms")  # the same logger object as before the move
 
@@ -92,11 +93,14 @@ class JointMixin:
         
         self._es = new_run(self.config, self.config['restarts'])   # B38: None for early_stop='none'
         self.early_stop_report = None
+        self._tc = new_tracker(self.config, self.config['restarts'], DataHolder())   # B40: None for text_convergence='legacy'
 
         if self.config['img_recon_method'] == 'GAN_free' and self.config['txt_recon_method'] == 'GAN_free':
             x_i_hat, x_t_hat = self.joint_reconstructor()
             _, best_score_i, x_i_hat_best, _, _ = self.choose_optimal(x_i_hat, x_t_hat, dryrun=dryrun, indices=self.config.get('img_indices'))
             _, best_score_t, _, _, x_t_hat_best = self.choose_optimal(x_i_hat, x_t_hat, dryrun=dryrun, indices=self.config.get('txt_indices'))
+            if self._tc is not None:   # B40: the convergence record of the restart whose text is reported
+                DataHolder().set('label_convergence_metrics', self._tc.reported(self.last_optimal_index))
             stats_gp = {}
             stats_gp['opt'] = best_score_i + best_score_t
             ans.append(['joint'] + [x_i_hat_best, stats_gp, x_t_hat_best])
@@ -135,6 +139,7 @@ class JointMixin:
         best_layer_img = None
         best_layer_label = None
         best_layer_score = {'opt':np.inf}
+        best_layer_txt_restart = 0   # B40 (set with the first layer: its score is finite)
         res = [[prefix + f'layer{i}', None, {'opt':-1}, None] for i in range(len(self.config["steps"]))]
 
         for i, steps in enumerate(self.config["steps"]):
@@ -151,6 +156,7 @@ class JointMixin:
             stats = {}
             optimal_z, stats['opt'], opt_img, _, _ = self.choose_optimal(x_i_hat, x_t_hat, self.dummy_z_io, indices=self.config['img_indices'])
             optimal_z, _, _, _, opt_label = self.choose_optimal(x_i_hat, x_t_hat, self.dummy_z_io, indices=self.config['txt_indices'])
+            txt_restart = self.last_optimal_index   # B40: the restart opt_label comes from
 
             if stats['opt'] < best_layer_score['opt']:  #save the best layer output
                 # best_layer_name = 'Best_' + prefix + 'output' 
@@ -158,6 +164,7 @@ class JointMixin:
                 best_layer_img = opt_img.detach().clone()
                 best_layer_score = dict(stats)
                 best_layer_label = opt_label.detach().clone() if opt_label is not None else None
+                best_layer_txt_restart = txt_restart
 
             res[i] = [prefix + f'layer{i}', opt_img.detach().clone(), stats, opt_label.detach().clone() if opt_label is not None else None]
             res.append(['Best_' + prefix + 'first_' + str(i) + '_layer' , best_layer_img, best_layer_score, best_layer_label])
@@ -167,6 +174,8 @@ class JointMixin:
                                     self.config['img_indices'], self.config['txt_indices'])
             if entry is not None:
                 res.insert(0, entry)   # first: the run loop takes the text metrics from the LAST entry
+        if self._tc is not None:   # B40: the last entry is Best_..._layer: the text of the best layer's chosen restart
+            DataHolder().set('label_convergence_metrics', self._tc.reported(best_layer_txt_restart))
         return res
 
     def invert_biggan(self, dummy_z, labels, start_layer, steps, index):
@@ -276,6 +285,8 @@ class JointMixin:
                         es.note_plateau(trial, 'txt', 'stop' if stop_txt else es.idle_action('txt'), layer=index)
                         if stop_txt:
                             m.stop('plateau')
+                    if self._tc is not None:   # B40: after every text step (m.steps - 1 = cumulative text step index)
+                        self._tc.observe(trial, m.steps - 1, labels_opt)
                     if m.steps >= txt_cap:
                         m.stop('budget')
                     return loss
@@ -363,6 +374,8 @@ class JointMixin:
                     text_rec_loss = text_closure()
 
                     text_optimizer.step()
+                    if self._tc is not None:   # B40: after every text step (cumulative text step index)
+                        self._tc.observe(trial, txt_done + current_step, labels_opt)
                 else:
                     text_rec_loss = torch.tensor(0.0)
                     if not text_recon_completed:
@@ -534,6 +547,11 @@ class JointMixin:
                                     es.mon[trial]['txt'].stop('plateau')
                             if iteration == self.txt_max_iterations - 1:
                                 es.mon[trial]['txt'].stop('budget')
+                        if self._tc is not None:   # B40: after every text step, per restart
+                            self._tc.observe(trial, iteration, x_t_hat_to_opt[trial])
+                            if self.config['stop_at_text_perf_match'] and self._tc.all_perfect():
+                                logger.info("Perfect text match achieved, stopping optimization.")
+                                early_stopping = True
 
                     if self.config['lr_decay'] and not self.config['optim'] == 'CMA-ES':
                         image_scheduler[trial].step()
@@ -568,7 +586,8 @@ class JointMixin:
                         x_t_hat[trial] = x_t_hat_to_opt[trial]
                         
                         # check length convergence and perfect match convergence for text
-                        if (self.config['model'] == 'FedCola_IMG_TXT' or self.config['model'] == 'FedCola_TXT') and self.config['init_text'] != 'ground_truth' and iteration % 50 == 0:
+                        # (B40: the pre-fix record, text_convergence='legacy'; 'reported' = self._tc above)
+                        if self.config.get('text_convergence', 'legacy') == 'legacy' and (self.config['model'] == 'FedCola_IMG_TXT' or self.config['model'] == 'FedCola_TXT') and self.config['init_text'] != 'ground_truth' and iteration % 50 == 0:
                             cap_opt = x_t_hat_to_opt[trial].detach().clone()
                             for num_img in range(self.num_images):
                                 if not label_convergence_metrics[num_img]['length_infered']:

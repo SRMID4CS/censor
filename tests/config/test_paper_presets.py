@@ -27,7 +27,8 @@ SWITCHES = {"ig": ("GAN_free", -1, -1, False), "ig_mmgia": ("GAN_free", "L", -1,
 # Phase 2: every paper preset runs the fixed behaviour (configs/attack/phase2_defaults.yaml)
 PHASE2 = {"set_seed": 0, "deterministic": True, "CLIP_grad_mode": "full", "joint_shared_recon": True,
           "CLIP_lambda_txt": 0.01,                                         # B37: text side 0.01 (image side 0.1)
-          "norm_from_victim": True, "metrics_pixel_space": True}           # B02, B03
+          "norm_from_victim": True, "metrics_pixel_space": True,           # B02, B03
+          "text_metrics": "clean", "text_convergence": "reported"}         # B16, B40
 
 
 def _flat(attack, targets="cifar100_mm", model="fedcola_d6", extra=()):

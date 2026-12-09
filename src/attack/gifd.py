@@ -359,6 +359,7 @@ class GIFDMixin:
         valid_indices = torch.arange(len(scores))[valid_mask]
         best_index_in_valid = torch.argmin(valid_scores)
         optimal_index = valid_indices[best_index_in_valid]
+        self.last_optimal_index = int(optimal_index)   # B40: which restart was chosen (read by the joint loops)
 
         logger.info(f'Score: {scores}, Grad indices: {indices}')
         logger.info(f'Optimal result score: {scores[optimal_index]:2.4f}')

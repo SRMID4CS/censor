@@ -46,9 +46,13 @@ CLIP_GRAD_MODES = ("full", "image", "legacy")
 # `image_norm_from_input` (B12): the pre-fix image_norm / group_lazy divisor was imsize_dict[dataset]**2 (32**2 for the
 # unimodal CIFAR100 client, whose images are 224 x 224), see src/attack/closure.py:image_area.
 # `early_stop` (B38): every pre-fix run spent its full budget, see src/attack/early_stop.py.
+# `text_metrics` (B16): BLEU / ROUGE on the raw strings incl. [CLS] / [SEP] / [PAD], see src/pipeline/text_metrics.py.
+# `text_convergence` (B40): one length / exact-match record shared by the restarts, GAN-free only, every 50 iterations,
+# see src/attack/text_convergence.py.
 LEGACY_PINS = {"CLIP_grad_mode": "legacy", "joint_shared_recon": False, "deterministic": False, "project": False,
                "norm_from_victim": False, "metrics_pixel_space": False, "match_reachable_only": False,
-               "image_norm_from_input": False, "early_stop": "none"}
+               "image_norm_from_input": False, "early_stop": "none",
+               "text_metrics": "legacy", "text_convergence": "legacy"}
 
 # B10: the values `CLIP_confidence_schedule` / `CLIP_conf_shed_decay` accept (src/attack/closure.py); anything else is
 # rejected at startup (src/config/validate.py) and in the closure (it used to fall back to global_avg / exponential).
@@ -56,3 +60,7 @@ CLIP_CONF_SCHEDULES = (False, "global_avg", "global_min", "modality_specific")
 CLIP_CONF_DECAYS = ("exponential", "bell")
 # B38: the values `early_stop` accepts (src/attack/early_stop.py): none = pre-B38 loops, trace = log only, stop.
 EARLY_STOP_MODES = ("none", "trace", "stop")
+# B16: the values `text_metrics` accepts (src/pipeline/text_metrics.py): clean = the caption only, legacy = raw strings.
+TEXT_METRICS_MODES = ("clean", "legacy")
+# B40: the values `text_convergence` accepts (src/attack/text_convergence.py).
+TEXT_CONVERGENCE_MODES = ("reported", "legacy")

@@ -73,6 +73,7 @@ from src.attack.gates import (assert_batch_size_one, assert_generator_geometry, 
 # Phase-1 step 5: additive run records (new files in the run dir only; pure writes, no RNG)
 from src.pipeline.run_records import RunRecords
 from src.pipeline.image_space import image_metrics, victim_norm_stats
+from src.pipeline import text_metrics
 
 
 def init_logger(output_dir, log_level=logging.INFO):
@@ -769,6 +770,8 @@ def _run(args, variant, records):
 
             #Record the best layer if GIFD is applied
             Best_layer_num = -1
+            text_metrics_mode = config.get('text_metrics', 'clean')   # B16 (src/pipeline/text_metrics.py)
+            text_entry_cols = [{} for _ in range(config['num_images'])]   # B16: per result entry, per image
             logger.info("Results obtained: {}".format(result.shape if isinstance(result, torch.Tensor) else len(result)))
             for idx, item in enumerate(result):
                 # Compute stats and save to a table:
@@ -866,6 +869,7 @@ def _run(args, variant, records):
                     if config['model'] == 'FedCola_TXT' or (config['model'] == 'FedCola_IMG_TXT' and config['init_text'] != 'ground_truth'):
                         # Save the text after deembedding
                         recon_sentence_list = []
+                        recon_tokens_list = []   # B16: the tokens, for the caption-only metrics
                         for j in range(config['num_images']):
                             recon_sentence_embedding_seq = output_den[j, ...] if config['model'] == 'FedCola_TXT' else label_best[j, ...]
                             # convert to text
@@ -873,8 +877,14 @@ def _run(args, variant, records):
                             logger.info(f'Final Recon Sentence : {recon_sentence}')
                             logger.info(f'Final Recon Tokens : {tokens}')
                             recon_sentence_list.append(recon_sentence)
+                            recon_tokens_list.append(tokens)
                             with open(os.path.join(ouput_dir, f'{tid_list[j]}_gen.txt'), 'w') as f:
                                 f.write(recon_sentence)
+                            if text_metrics_mode == 'clean':   # B16: every result entry gets its own text metrics
+                                gt_ids = (ground_truth if config['model'] == 'FedCola_TXT' else labels)[j].tolist()
+                                entry_scores = text_metrics.score(text_metrics.caption(tokens, bert_tokenizer),
+                                                                  text_metrics.caption(gt_ids, bert_tokenizer))
+                                text_entry_cols[j].update(text_metrics.entry_columns(file_name, entry_scores))
 
                     else:
                         # Default - Save the image
@@ -908,11 +918,16 @@ def _run(args, variant, records):
                         f.write(sentence)
 
                     # calculate BLEU and ROGUE scores
-                    bleu_scorer = evaluate.load("bleu")
-                    rouge_scorer = evaluate.load("rouge")
+                    bleu_scorer, rouge_scorer = text_metrics.scorers()   # B16: loaded once per process
 
-                    bleu_result = bleu_scorer.compute(predictions=recon_sentence_list, references=[sentence])
-                    rouge_result = rouge_scorer.compute(predictions=recon_sentence_list, references=[sentence])
+                    if text_metrics_mode == 'clean':   # B16: the last entry's caption vs the ground-truth caption
+                        scores = text_metrics.score(text_metrics.caption(recon_tokens_list[j], bert_tokenizer),
+                                                    text_metrics.caption(sentence_token_ids.squeeze(0).tolist(), bert_tokenizer))
+                        bleu_result = {k: scores[k] for k in scores if not k.startswith('rouge')}
+                        rouge_result = {k: scores[k] for k in scores if k.startswith('rouge')}
+                    else:                              # legacy: raw strings incl. [CLS] / [SEP] / [PAD]
+                        bleu_result = bleu_scorer.compute(predictions=recon_sentence_list, references=[sentence])
+                        rouge_result = rouge_scorer.compute(predictions=recon_sentence_list, references=[sentence])
                     label_convergence_metrics = data_holder.get('label_convergence_metrics', default={})
 
                     print("BLEU score:", bleu_result)
@@ -920,9 +935,9 @@ def _run(args, variant, records):
                     print("Label convergence metrics:", label_convergence_metrics)
 
                     if label_convergence_metrics == {}:
-                        inversefed.utils.save_to_table(os.path.join(save_dir), name=f'Metrics_Text', dryrun=args.dryrun, target_id=int(tid_list[j]), **bleu_result, **rouge_result)
+                        inversefed.utils.save_to_table(os.path.join(save_dir), name=f'Metrics_Text', dryrun=args.dryrun, target_id=int(tid_list[j]), **bleu_result, **rouge_result, **text_entry_cols[j])
                     else:
-                        inversefed.utils.save_to_table(os.path.join(save_dir), name=f'Metrics_Text', dryrun=args.dryrun, target_id=int(tid_list[j]), **bleu_result, **rouge_result, **label_convergence_metrics[j])
+                        inversefed.utils.save_to_table(os.path.join(save_dir), name=f'Metrics_Text', dryrun=args.dryrun, target_id=int(tid_list[j]), **bleu_result, **rouge_result, **label_convergence_metrics[j], **text_entry_cols[j])
                 else:
                     torchvision.utils.save_image(ground_truth_den[j:j + 1, ...], os.path.join(save_dir, f'{tid_list[j]}_gt.png'))
             #one row represents psnrs of a batch

@@ -375,7 +375,7 @@ Likely reviewer asks, with the cheapest plan for each:
 | Defences (noise / clipping / compression) | `defense_method` / `defense_setting` flat keys, on the final CXGIA config, d6. |
 | Batch size > 1 | Blocked: the B22 gate refuses `num_images > 1`. Needs the batched CLIP / ys paths built first. |
 | Other victims / depths | `model=resnet18_full`; d2 is registered (`mome_small_patch16_depth2`) but has no `model=` preset yet. |
-| Text metrics (BLEU / ROUGE) | Already written per run (`table_Metrics_Text.csv`); B16 caveat for `num_images > 1`. |
+| Text metrics (BLEU / ROUGE) | Already written per run (`table_Metrics_Text.csv`): caption-only scores for the reported entry and for every result entry, plus the per-restart length / exact-match steps on both joint paths (B16, B40, fixed 2026-12-09); `num_images > 1` stays blocked (B22). B41: the paper calls the text "near-perfect", but CXGIA on COCO id 10 reached F1 0.70; check on the paper runs. |
 | λ / τ sensitivity | §3.0 is the existing record; per side via `attack.clip_lambda_img` / `attack.clip_lambda_txt`. `CLIP_text_tau` (default `auto` = 1/√d) via `attack.flat.CLIP_text_tau=<x>`. |
 | Component ablation of the fix | `attack.flat.CLIP_grad_mode=image` (image-only CLIP) vs `full`. |
 | Pretrained victim / inflated MSGI SSIM (B13, owner 2026-12-07) | The paper keeps the pretrained victim (text at l.935 to be corrected). The MSGI claim that embedding gradients inflate SSIM (l.977) may come from the pretrained image embedding: rerun the MSGI image table with a **randomly initialised embedding layer** (patch embedding; ResNet embedding too, cf. the pending section l.1419). Needs a way to re-initialise only the embedding layer (not built yet). Cover in the related-work discussion as well. |

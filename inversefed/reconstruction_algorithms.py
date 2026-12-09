@@ -117,6 +117,7 @@ DEFAULT_CONFIG = dict(signed=False,
                       early_stop_delta=0.01,  # B38: plateau when the best matching loss improves < delta (relative) over W
                       early_stop_img_plateau=False,  # B38: False = the image runs its budget (its plateau is only logged)
                       early_stop_gan_txt_plateau=False,  # B38: GAN path: the text stops only after the image search ends
+                      text_convergence='reported',  # B40: reported | legacy (src/attack/text_convergence.py)
                       patch_size=16,
                       #LR pace for training
                       lr_same_pace=False,
