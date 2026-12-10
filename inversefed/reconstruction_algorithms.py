@@ -125,6 +125,7 @@ DEFAULT_CONFIG = dict(signed=False,
                       img_match_weight=1.0,  # F3: weight of the image-side gradient-matching term (0 = prior-only)
                       trace_every=0,  # F1: per-step trace.jsonl every N steps (0 = off; src/attack/trace.py)
                       trace_eval_every=0,  # F1: + LPIPS / PSNR / CLIP sim vs the true image every N steps (0 = off)
+                      fast_closure=False,  # lean matching (src/attack/fast_match.py; same terms, 1.5-1.7x); off = legacy
                       patch_size=16,
                       #LR pace for training
                       lr_same_pace=False,

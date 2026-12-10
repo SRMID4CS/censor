@@ -46,21 +46,23 @@ Cluster (school laptop PowerShell → `ssh <you>@cyberserver1head.csit.local`, i
 
 ## 0.2 Capacity (read before launching anything big)
 
-`captures/prep/scripts/pd_dry.py` (2026-12-10) plans every def at the **full** budget (13 000 steps × 4 restarts;
-`calibrated` does not exist yet). Laptop time is ≈ 0.37 s per step per restart (CXGIA, Phase C smoke):
+`captures/prep/scripts/pd_dry.py` plans every def at the **full** budget (13 000 steps × 4 restarts; `calibrated` does
+not exist yet). Laptop time per step per restart, CXGIA: ≈ 0.37 s before the lean closure (Phase C smoke), **≈ 0.21 s
+with it** (`fast_closure: true` in every paper preset since 2026-12-11; CXGIA 192 → 111 s for 520 steps, IG 2.3×;
+`docs/reviews/batched_restarts_FEASIBILITY.md`).
 
 | | jobs | distinct run keys | laptop GPU-h (full budget) |
 |---|---|---|---|
-| all defs (S0 … X18) | 2 482 | 2 101 | **≈ 8 400** |
-| of which P3 core (X13, X09, X10, X16, X11) | 1 550 | 1 180 | ≈ 5 800 |
+| all defs (S0 … X17; X18 and the ResNet halves in the backlog), 2026-12-11, 0.21 s | 2 207 | 1 826 | **≈ 4 400** |
+| of which P3 core (X13, X09, X10, X16, X11) | 1 550 | 1 180 | ≈ 3 400 |
+| (the same plan at the old 0.37 s) | | | ≈ 7 600 |
 
-One GPU running all day for the ≈ 30 days left gives ≈ 720 h. **X01 must cut the cost per job about 10×** (budget and
-restarts), and the owner must cut scope after X01. Order of the cuts if needed:
+One GPU running all day for the ≈ 30 days left gives ≈ 720 h. **X01 must still cut the cost per job about 6×** (budget
+and restarts), and the owner must cut scope after X01. Order of the cuts if needed:
 1. X17 (d12);
 2. X16 at 2 levels per defence;
 3. X08 to 3 multipliers;
-4. X18 to COCO;
-5. X09 / X10 at N_EVAL / 2.
+4. X09 / X10 at N_EVAL / 2.
 
 Every cut is an owner decision, recorded in §5.
 
@@ -119,7 +121,7 @@ Why: old runs used oversized fixed budgets; X01 sets the budget and restarts for
 Needs: S0 on the machine used.
 Cells: 5 attacks × 3 datasets × 1 proxy id (proposal; the spec's 2 ids = `n: 2`, 30 jobs) at the full budget, true-image
 trace every 250 steps → 15 jobs.
-Est. cost: ≈ 80 GPU-h laptop (≈ 5 h per GAN job). **Owner OK needed.** Suggested machine: cyberserver1, or the laptop.
+Est. cost: ≈ 47 GPU-h laptop (≈ 3 h per GAN job with the lean closure; was ≈ 80 h). **Owner OK needed.** Suggested machine: cyberserver1, or the laptop.
 Steps:
   1. python scripts/exp/plan.py --exp X01
   2. (laptop)  python scripts/exp/run_local.py --exp X01 --machine laptop --parallel 2

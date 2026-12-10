@@ -147,7 +147,8 @@ PHASE2_CONSTANT_ADDITIONS = {"DEFAULT_CONFIG": {"CLIP_grad_mode": "full", "CLIP_
                                                 "patch_prior_form": "gradvit",   # B53
                                                 "clip_schedule": "legacy", "clip_warmup_theta": 0.9,   # prep C F2
                                                 "clip_warmup_rho": 0.1, "img_match_weight": 1.0,       # F2, F3
-                                                "trace_every": 0, "trace_eval_every": 0}}              # F1
+                                                "trace_every": 0, "trace_eval_every": 0,               # F1
+                                                "fast_closure": False}}                                # lean closure
 
 
 @pytest.mark.parametrize("cls_name,meth", [
@@ -167,7 +168,8 @@ def test_t7b_method_sets_unchanged(cls_name):
 # Phase-2 helper methods added to ClosureMixin (every reconstructor inherits them); nothing else is new.
 PHASE2_NEW_METHODS = {"_match_target", "_log_unreachable",   # B11 (tests/attack/test_reachable.py)
                       "_image_area",                         # B12 (tests/attack/test_image_norm.py)
-                      "_trace_line"}                         # prep Phase C F1 (tests/attack/test_phase_c.py)
+                      "_trace_line",                         # prep Phase C F1 (tests/attack/test_phase_c.py)
+                      "_fast_plan", "_fast_match"}           # lean closure (tests/attack/test_fast_closure.py)
 
 
 @pytest.mark.parametrize("name", sorted(F_FUNCS))

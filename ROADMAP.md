@@ -175,10 +175,21 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   eval mode): unrelated images reach a gradient cosine of 0.964. Text attacks work. Owner 2026-12-11: **ResNet → backlog**.
   The ResNet halves of X05 / X05R / X06 are commented out (manifests: 60 / 8 / 40 jobs, d6 keys unchanged); X18 has
   `priority: backlog`. Tooling bug B55 is ledgered.
+- Speed, 2026-12-11 (`docs/reviews/batched_restarts_FEASIBILITY.md`):
+  - Batched restarts were checked and not built: the victim's forward cannot run under `torch.func` (`mome.py:817`),
+    BigGAN gains only 1.46×, and batch 4 needs about 10 GB.
+  - Instead, the **lean closure** (`fast_closure`, `src/attack/fast_match.py`; DEFAULT false, true in every paper
+    preset): the same matching terms without the per-parameter loops, full-model gradients, per-step `topk` and
+    `empty_cache`. Measured: CXGIA 1.73×, IG 2.27×, GIFD+MMGIA 1.53×, msgi 1.75×.
+  - Tests: TL1–TL6 (`tests/attack/test_fast_closure.py`, equal to legacy within 1e-12 in float64; C_m / Q_m within
+    1e-6, because legacy accumulates in float32). 545 tests pass. No golden rerun (key off in golden; owner).
+  - The attack is chaotic: a 1e-7 change gives a different trajectory by step 3, and one target's LPIPS moves by about
+    0.04. Only per-call and statistical equivalence are meaningful.
+  - Full-budget plan now ≈ 4 400 laptop GPU-h (was ≈ 7 600).
 
 ### Next tasks (ordered)
-1. `docs/batched_restarts.md`: the restart-batching speed-up (owner 2026-12-11), then the experiment runs.
-2. Owner: approve X01 (15 jobs ≈ 80 h, or 30 at n = 2); write `configs/budget/calibrated.yaml` from X01; cut scope
+1. Commit the lean closure; rerun S0 on the laptop (new run keys).
+2. Owner: approve X01 (15 jobs ≈ 47 h, or 30 at n = 2); write `configs/budget/calibrated.yaml` from X01; cut scope
    (EXPERIMENTS.md §0.2). Cluster: Phase B report §3 when access works.
 3. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
@@ -190,6 +201,10 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   1. Fix the victim's image-gradient information first. Options: MSGI with the early / mid subsets (a GIFD check costs
      about 0.75 GPU-h), or a pretrained image path (reverses the 2026-12-10 random-init decision).
   2. Then uncomment the `rd6` lines in the defs and replan.
+- **Batched restarts** (`docs/batched_restarts.md`; owner 2026-12-11: backlog after the feasibility check). Re-profile
+  with the lean closure first; reconsider only if the GPU is still mostly idle. It needs a `torch.func`-safe adapter for
+  `FedCola/src/models/mome.py:817` (a Parameter assigned in `forward`; E6 forbids editing the model) and about 10 GB at
+  batch 4 (24 GB machines).
 - OWNER check: CYBERSERVER1 compute nodes have internet (assumed; `fetch_assets.sh` still makes runs offline-safe).
 - CENSOR in X16 (owner 2026-12-10: backlog; X16 runs the easy defences only). Adaptation, when picked up: a new
   `censor` level in `src/defences/` (not `defense.py`, D4); per-layer orthogonal random direction with the true

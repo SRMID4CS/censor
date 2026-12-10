@@ -45,6 +45,9 @@ flat:
   defence_strength: 0          # F7: dp_gauss z (std = z * C) | topk p (% kept per layer)
   defence_clip: auto           # F7: dp_gauss C; auto = configs/defence/dp_clip.yaml[victim][dataset] (resolved at compose)
   true_gradient_only: false    # F7: calibration probe: record the true-gradient norm per target, no attack
+  # --- lean closure (owner 2026-12-11; docs/reviews/batched_restarts_FEASIBILITY.md) ---
+  fast_closure: true           # same matching terms, no per-parameter loops / full-model gradients / empty_cache
+                               # (src/attack/fast_match.py); 1.5-1.7x per job; false = the legacy closure body
 # F5: sensitivity multipliers on the base values (src/config/legacy.py:apply_multipliers); x1 leaves the config as is.
 #   clip -> both CLIP lambdas (image term weight and CLIP_lambda_txt), patch -> patch_prior, tv -> total_variation,
 #   alpha -> CLIP_confidence_alpha, tau -> CLIP_confidence_temp, theta_on -> clip_warmup_theta

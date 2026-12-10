@@ -22,6 +22,8 @@ prep Phase C: `clip_schedule` picks lambda(t) of the CWSF term (F2, src/attack/s
 above it, unchanged); `img_match_weight` scales the image-side matching term (F3, 0 = prior-only); a Tracer on the
 reconstructor (`self._tracer`) gets one line per due step (F1, src/attack/trace.py). The step context (t, T, layer,
 restart) comes from the joint loops in `self._step_ctx[side]`.
+`fast_closure` (owner 2026-12-11; default False = the body below unchanged): `_fast_plan` / `_fast_match` replace the
+full-gradient + per-parameter-loop block with src/attack/fast_match.py (same terms, lean; 1.5-1.7x per job).
 """
 import logging
 
@@ -33,6 +35,7 @@ from inversefed.metrics import total_variation as TV
 from utils.data_holder import DataHolder
 from utils.text_utils import de_embed_text, get_text_from_tokens
 
+from src.attack import fast_match as fm
 from src.attack.constants import CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, CLIP_SCHEDULES, imsize_dict
 from src.attack.cross_modal import clip_image_embedding, clip_text_embedding, clip_text_embedding_st
 from src.attack.costs import reconstruction_costs
@@ -59,6 +62,11 @@ def clip_side_weight(config, indices, weight, side=None):
     CLIP_lambda_txt, unless that is 'same' (legacy: both sides share the term weight)."""
     txt = config.get('CLIP_lambda_txt', 'same')
     return weight if (closure_side(indices, side) == 'img' or txt == 'same') else txt
+
+
+def _spec_label(indices):
+    """A short log label of a subset spec (a resolved grp: subset is a long index list)."""
+    return indices if isinstance(indices, str) else f"<list of {len(indices)}>"
 
 
 def reachable_target(target, unreachable):
@@ -124,6 +132,58 @@ class ClosureMixin:
         logger.info(f"[B11] excluded {len(names)} unreachable parameter(s) from matching / C_m / Q_m: {names}; "
                     f"their share of ||target grad||^2: total {dropped / max(sum(sq), 1e-30):.4f}, text set "
                     f"{txt_drop / max(txt_all, 1e-30):.4f} -> pre-fix C_txt ceiling {ceiling:.4f}")
+
+    def _fast_plan(self, indices, es_watch):
+        """fast_closure (src/attack/fast_match.py): the cached Plan for this subset spec, or None = the legacy closure
+        body (key off, or a setting the fast path does not cover; logged once per spec)."""
+        if not self.config.get('fast_closure', False):
+            return None
+        cfg = self.config
+        mm = cfg['model'] == 'FedCola_IMG_TXT'
+        sets = bool(es_watch or (mm and (cfg['CLIP_fused_loss'] > 0 or cfg['CLIP_confidence_loss'] > 0)))
+        key = (indices if isinstance(indices, str) else tuple(indices), sets)
+        plans = self.__dict__.setdefault('_fast_plans', {})
+        if key not in plans:
+            why = fm.fast_supported(cfg, indices, self.model, len(list(self.model.parameters())))
+            if why:
+                logger.info(f"[fast_closure] legacy closure body for indices={_spec_label(indices)}: {why}")
+                plans[key] = None
+            else:
+                plans[key] = fm.make_plan(self.model, indices, sets)
+                p = plans[key]
+                logger.info(f"[fast_closure] indices={_spec_label(indices)}: gradients for {len(p.need)} of "
+                            f"{len(p.params)} parameters, matched subset {len(p.sub)}")
+        return plans[key]
+
+    def _fast_match(self, plan, loss, target_raw, es_watch):
+        """fast_closure: (matching loss, (C_img, C_txt) floats for the stop rule or None); sets quality_* /
+        confidence_* exactly where the legacy body does. Same math as reconstruction_costs / compute_quality /
+        compute_confidence on the zero-filled full gradient (tests/attack/test_fast_closure.py)."""
+        cfg = self.config
+        g = torch.autograd.grad(loss, [plan.params[k] for k in plan.need], create_graph=True, allow_unused=True)
+        grads = dict(zip(plan.need, g))
+        # B11 on the parameters this closure reads (the others are never read; marked reachable = target unchanged)
+        target = self._match_target(target_raw, [grads[k] if k in grads else True for k in range(len(plan.params))])
+        cache = self.__dict__.setdefault('_fast_tcache', fm.TargetCache())
+        rec_loss = fm.sim_cost(grads, target, plan.sub, cache)
+        mm = cfg['model'] == 'FedCola_IMG_TXT'
+        if cfg['CLIP_fused_loss'] > 0 and mm:
+            self.quality_img = fm.quality(grads, target, plan.img_all, cache)
+            self.quality_txt = fm.quality(grads, target, plan.txt_all, cache)
+        conf_on = cfg['CLIP_confidence_loss'] > 0 and mm
+        if conf_on:
+            self.confidence_img = fm.confidence(grads, target, plan.img_all, cache)
+            self.confidence_txt = fm.confidence(grads, target, plan.txt_all, cache)
+        es_conf = None
+        if es_watch:   # B38: the same C_m values the legacy body recomputes under no_grad
+            with torch.no_grad():
+                if conf_on:
+                    c_img, c_txt = self.confidence_img, self.confidence_txt
+                else:
+                    c_img = fm.confidence(grads, target, plan.img_all, cache)
+                    c_txt = fm.confidence(grads, target, plan.txt_all, cache)
+                es_conf = (c_img.item(), c_txt.item())
+        return rec_loss, es_conf
 
     def _init_text_embeds(self, shape):
         """
@@ -233,6 +293,7 @@ class ClosureMixin:
             if self.config['optim'] != "CMA-ES":
                 optimizer.zero_grad()
             self.model.zero_grad()
+            fast = self._fast_plan(indices, es_watch)   # fast_closure (src/attack/fast_match.py); None = legacy body
             for i in range(num_batch):
                 start_idx = i * batch_size
                 end_idx = start_idx + batch_size
@@ -246,51 +307,56 @@ class ClosureMixin:
                     loss = self.loss_fn(*self.model([batch_input, batch_label], feat_out=True), torch.tensor([1.0]).to(self.device))
                 else:
                     loss = self.loss_fn(self.model(batch_input), batch_label)
-                # Fix to allow unused since the attack bypasses the BERT model, 
-                # only the positional and type encodings are used and doesn't participate in the loss
-                gradient = torch.autograd.grad(loss, self.model.parameters(), create_graph=True, allow_unused=True)
-                # Uncomment the following line to debug unused parameters
-                # for g, p in zip(gradient, self.model.parameters()):
-                #     if g is None:
-                #         print(f"Parameter {p.shape} is unused in this forward pass.")
-                # Output would be like: "Parameter torch.Size([30522, 384]) is unused in this forward pass."
-                target = self._match_target(input_gradient[i], gradient)   # B11: before None -> zeros
-                gradient = [g if g is not None else torch.zeros_like(p) for g, p in zip(gradient, self.model.parameters())]
+                if fast is not None:   # fast_closure: same terms, lean (src/attack/fast_match.py)
+                    rec_loss, fast_conf = self._fast_match(fast, loss, input_gradient[i], es_watch)
+                    if es_watch:
+                        es_conf = fast_conf
+                else:
+                    # Fix to allow unused since the attack bypasses the BERT model,
+                    # only the positional and type encodings are used and doesn't participate in the loss
+                    gradient = torch.autograd.grad(loss, self.model.parameters(), create_graph=True, allow_unused=True)
+                    # Uncomment the following line to debug unused parameters
+                    # for g, p in zip(gradient, self.model.parameters()):
+                    #     if g is None:
+                    #         print(f"Parameter {p.shape} is unused in this forward pass.")
+                    # Output would be like: "Parameter torch.Size([30522, 384]) is unused in this forward pass."
+                    target = self._match_target(input_gradient[i], gradient)   # B11: before None -> zeros
+                    gradient = [g if g is not None else torch.zeros_like(p) for g, p in zip(gradient, self.model.parameters())]
 
-                # Compute quality and confidence for each modality
-                img_indices = select_indices_fedcola(self.model, select=["img_embedding", "img_blocks"])
-                txt_indices = select_indices_fedcola(self.model, select=["txt_embedding", "txt_blocks"])
+                    # Compute quality and confidence for each modality
+                    img_indices = select_indices_fedcola(self.model, select=["img_embedding", "img_blocks"])
+                    txt_indices = select_indices_fedcola(self.model, select=["txt_embedding", "txt_blocks"])
 
-                # Compute L2-based quality for CLIP_fused_loss
-                if self.config['CLIP_fused_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT':
-                    self.quality_img = self.compute_quality(gradient, target, img_indices)
-                    self.quality_txt = self.compute_quality(gradient, target, txt_indices)
-                
-                # Compute cosine similarity-based confidence for CLIP_confidence_loss
-                if self.config['CLIP_confidence_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT':
-                    self.confidence_img = self.compute_confidence(gradient, target, img_indices)
-                    self.confidence_txt = self.compute_confidence(gradient, target, txt_indices)
-                if es_watch:   # B38: C_img / C_txt for the stop rule (read only: no graph, no RNG)
-                    with torch.no_grad():
-                        es_conf = (self.compute_confidence(gradient, target, img_indices).item(),
-                                   self.compute_confidence(gradient, target, txt_indices).item())
+                    # Compute L2-based quality for CLIP_fused_loss
+                    if self.config['CLIP_fused_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT':
+                        self.quality_img = self.compute_quality(gradient, target, img_indices)
+                        self.quality_txt = self.compute_quality(gradient, target, txt_indices)
 
-                #apply defense
-                if self.config['defense_method'] is not None:
-                    if 'noise' in self.config['defense_method']:
-                        # gradient = defense.additive_noise(gradient, std=self.config['defense_setting']['noise'])
-                        pass
-                    if 'clipping' in self.config['defense_method']:
-                        gradient = defense.gradient_clipping(gradient, bound=self.config['defense_setting']['clipping'])
-                    if 'compression' in self.config['defense_method']:
-                        gradient = defense.gradient_compression(gradient, percentage=self.config['defense_setting']['compression'])
-                    if 'representation' in self.config['defense_method']: # for ResNet
-                        mask = input_gradient[0][-2][0]!=0
-                        gradient[-2] = gradient[-2] * mask
-                torch.cuda.empty_cache()
-                rec_loss = reconstruction_costs([gradient], target,
-                                                cost_fn=self.config['cost_fn'], indices=indices,
-                                                weights=self.config['weights'], model = self.model)
+                    # Compute cosine similarity-based confidence for CLIP_confidence_loss
+                    if self.config['CLIP_confidence_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT':
+                        self.confidence_img = self.compute_confidence(gradient, target, img_indices)
+                        self.confidence_txt = self.compute_confidence(gradient, target, txt_indices)
+                    if es_watch:   # B38: C_img / C_txt for the stop rule (read only: no graph, no RNG)
+                        with torch.no_grad():
+                            es_conf = (self.compute_confidence(gradient, target, img_indices).item(),
+                                       self.compute_confidence(gradient, target, txt_indices).item())
+
+                    #apply defense
+                    if self.config['defense_method'] is not None:
+                        if 'noise' in self.config['defense_method']:
+                            # gradient = defense.additive_noise(gradient, std=self.config['defense_setting']['noise'])
+                            pass
+                        if 'clipping' in self.config['defense_method']:
+                            gradient = defense.gradient_clipping(gradient, bound=self.config['defense_setting']['clipping'])
+                        if 'compression' in self.config['defense_method']:
+                            gradient = defense.gradient_compression(gradient, percentage=self.config['defense_setting']['compression'])
+                        if 'representation' in self.config['defense_method']: # for ResNet
+                            mask = input_gradient[0][-2][0]!=0
+                            gradient[-2] = gradient[-2] * mask
+                    torch.cuda.empty_cache()
+                    rec_loss = reconstruction_costs([gradient], target,
+                                                    cost_fn=self.config['cost_fn'], indices=indices,
+                                                    weights=self.config['weights'], model = self.model)
                 if es_watch:   # B38: the gradient-matching loss alone (the plateau rule ignores the priors)
                     es_match += rec_loss.item()
                 match_w = self.config.get('img_match_weight', 1.0) if img_side else 1.0

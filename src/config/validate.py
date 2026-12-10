@@ -116,6 +116,8 @@ def _validate_phase_c(flat: dict[str, Any]) -> None:
             raise ValueError(f"{key}={v!r} must be an integer >= 0 (F1)")
     if "true_gradient_only" in flat and not isinstance(flat["true_gradient_only"], bool):
         raise ValueError(f"true_gradient_only={flat['true_gradient_only']!r} must be true or false (F7)")
+    if "fast_closure" in flat and not isinstance(flat["fast_closure"], bool):
+        raise ValueError(f"fast_closure={flat['fast_closure']!r} must be true or false (lean closure)")
     d, s = flat.get("defence", "none"), flat.get("defence_strength", 0)
     if d not in DEFENCES:
         raise ValueError(f"defence={d!r} is not one of {DEFENCES} (F7)")
