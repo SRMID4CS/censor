@@ -1,0 +1,21 @@
+paper_item,label,valid_as_is,invalidated_by,must_rerun,note
+Table I,table:attack-comparison,yes,,no,descriptive
+Tables II-IV,tab:confidence_notations;tab:dcba_notations;tab:notation,text edits,B09;B38;B37,no,
+Table V,table:MSGI-image_d6,no,B32;B33;B03;B02;B05;B13;B43,yes,add random-init embedding variant
+Table VI,table:MSGI-image_d12,no,B32;B33;B03;B02;B05;B13;B43,yes,
+Table VII,tab:MSGI-text_combined,no,B40;B32;B33;B05;B11,yes,
+Fig 4,img:msgi_samples,no,B32;B33,yes,d12 CIFAR
+Unrelated-pair study (Sec V-B text),-,no numbers,B01;B02;B32;B33,yes (+numbers),k >= 5 on COCO/Flickr
+Table VIII,tab:mm_table_d6,no,B01;B02;B03;B04;B05;B32;B33;B36;B37;B47,yes,
+Fig 1,fig:recon_examples,no,B01;B02;B04;B05;B32;B33;B36,yes,same target id per column
+Table IX,tab:d6_vs_d12_ours,no,as VIII; sigma 5 vs VIII sigma 7/3,yes,
+Table X,tab:d6_vs_d12_mmgia,no,B01;B02;B03;B05;B32;B33,yes,
+Table XI,tab:d6_vs_d12_gifd_methods,no,B01;B02;B03;B04;B33;B36,yes,
+Table XII,tab:d6_dcba_sig_5,no,B01;B02;B03;B04;B33;B36,yes or drop,
+Table XIII,tab:d12_dcba_sig_5,no,B01;B02;B03;B04;B33;B36,yes or drop,
+Table XIV,tab:dcba_abl_d6,no,B01;B02;B03;B04;B33;B36,yes or drop,caption promises a uniform row
+Table XV,tab:dcba_abl_d12,no,B01;B02;B03;B04;B33;B36,yes or drop,caption promises a uniform row
+Fig 5,fig:dcba_iter,yes,,no,analytic gaussian_steps curves
+Fig 6,fig:dcba_cifar,no,B01;B04;B33;B36,yes or drop,
+Table XVI,tab:fusion_additions,no,B01;B04;B36;B02;B03;B33,yes,
+Figs 2-3,fig:unified_mm_fl_gi_framework;fig:fedcola_arch,text check,B42,no,

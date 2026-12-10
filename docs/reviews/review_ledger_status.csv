@@ -1,0 +1,52 @@
+id,present_at_head,evidence_kind,evidence,changes_paper_items,fix_effort,blocks_x,note
+B01,no (fixed: CLIP_grad_mode full),ran,tests/attack/test_clip_grad.py b01a-k; captures/phase2/b01_probe; captures/phase2/b01_probe_v2,VIII;IX;X;XI;XII;XIII;XIV;XV;XVI;F1;F6,,,legacy: 0 added to IG+MMGIA image grad; full: +0.3-2.7% latent grad cos 0.88-1.00 to CLIP direction
+B02,no (fixed: norm_from_victim),ran,captures/review/p3_metric_spaces.txt,V;VI;VIII;IX;X;XI;XII;XIII;XIV;XV;XVI;F1,,,COCO same reconstruction PSNR 15.16 -> 8.32 dB in pixel space
+B03,no (fixed: metrics_pixel_space),ran,captures/review/p3_metric_spaces.txt,V;VI;VIII;IX;X;XI;XII;XIII;XIV;XV;XVI,,,CIFAR SSIM GIFD 0.061 -> 0.290; CXGIA 0.170 -> 0.414
+B04,no (fixed: joint_shared_recon),read+golden,src/attack/joint.py,VIII;IX;XI;XII;XIII;XIV;XV;XVI,,,
+B05,no (fixed: joint_shared_recon),read+golden,src/attack/joint.py,V;VI;VII;VIII;X,,,
+B06,log only,doc,ROADMAP B06,,,,
+B07,no (fixed),doc,ROADMAP B07; captures/phase2/b39_check,,,,text budget never bound at paper budgets
+B08,yes,read,src/models/resolve.py,,S,X05;X07,ResNet / non-16 patch victims
+B09,paper text only,doc,docs/main.tex:548-559,,S (paper),,
+B10,no (fixed),read,src/attack/closure.py:404-416,,,,
+B11,no (fixed: match_reachable_only),doc,docs/B11_UNREACHABLE_GRADIENT.md,VII (tiny),,,
+B12,no (fixed; image_norm 0),doc,captures/phase2/b12_effect,,,,
+B13,decided: keep pretrained,read,configs/model/fedcola_d6.yaml; run-joint-*.sh at tag (--pretrained),V;VI (interpretation),S (paper); M (random-init switch),X05;X15,
+B14,no (fixed),ran,tests/pipeline/test_save_to_table.py,,,,
+B15,yes,read,.gitignore:2-3,,S,,
+B16,no (fixed),ran,tests/pipeline/test_text_metrics.py,,,,BLEU table commented out in the paper
+B17,done,read,src/attack text ids from tokenizer,,,,
+B18,yes,ran,captures/review/golden_head G10 (UnboundLocalError),image-client claim l.1116,M,X12,
+B19,yes (D4 untouched),read,:2528,,,,legacy
+B20,yes (D4 untouched),read,:661-668,,,,legacy
+B21,yes (latent),read,src/attack/closure.py:278,,S,,bn_stat 0 everywhere
+B22,yes (gated),read,src/attack/gates.py; src/attack/gifd.py:149-154; src/attack/closure.py:309;326;374; src/attack/cross_modal.py:73;100,,L,X14,
+B23,yes (neutralised by construct_model re-seeding),read,defense.py:23; inversefed/nn/models.py:22-27; inversefed/utils.py:74-81,,S,,
+B24,yes,read,src/models/resolve.py:99-108,,S,X01;X05;X13;X14;X15 (narrow victims),width != 384 keeps legacy dummy shape
+B25,yes (D4 untouched),read,consts.py:39,,,,legacy
+B26,yes,read,inversefed/nn/models.py:171,image-client claim,S,X12,
+B27,decided Best_first_*,doc,ROADMAP B27,,,,
+B28,yes,doc,ROADMAP B28,,M,,provenance
+B29,yes,read,configs/attack/base_*.yaml defense_method: None,,S,X16,harmless today
+B30,no (fixed),read,FedCola/src/datasets/flickr30k.py:36,,,,
+B31,yes,ran,golden G6/G7 need add_keys,image-client claim,M,X12,
+B32,no (fixed: set_seed 0),ran,captures/phase2/{b38_cmp;g3_check}/*/epoch_0/table_0_epoch_input_gradient_norm.csv (same norm across methods),V;VI;VII;VIII;X,,,
+B33,no (fixed: deterministic),doc,captures/phase2/b33_detcheck,all GPU tables,,,
+B34,yes (unreachable configs),read,src/attack/costs.py,,S,,
+B35,no (fixed),ran,captures/review/golden_head.vs_golden.txt (target_id 11 -> 10),,,,
+B36,no (fixed: projection on),doc,ROADMAP B36,VIII;IX;XI;XII;XIII;XIV;XV;XVI;F1;F6,,,
+B37,decided img 0.1 / txt 0.01; K1 pending,doc,EXPERIMENTS 3.0,all CLIP rows,,X02;X08;X13,
+B38,implemented,doc,src/attack/early_stop.py,,,,paper used fixed budgets
+B39,no (fixed),doc,captures/phase2/b39_check,,,,
+B40,no (fixed),ran,tests/attack/test_text_convergence.py,VII,,,
+B41,owner,doc,captures/phase2/b38_log;b38_cmp;g3_check,VIII narrative,,X13,
+B42 (new),yes (paper text),ran,captures/review/p2_arch.txt; FedCola/src/models/mome.py:1005-1023; docs/main.tex:386,Fig3 / text,S (paper),,separate per-modality stacks; only final norm shared
+B43 (new),yes,ran,captures/review/p2_arch.txt; FedCola/src/models/mome.py:1076-1091,untrained definition,S,X15,pretrained loads the shared final LayerNorm
+B44 (new),yes,read,src/pipeline/attack_run.py:960-1010,,M + L (trainer),X15,checkpoint load after the attack; name mismatch; no FL trainer
+B45 (new),yes,read,defense.py:93;173-185; src/attack/closure.py:251-262,,M,X16,CENSOR/Soteria not runnable on FedCola MM; no DP clip+noise; clipping no-op vs cosine
+B46 (new),yes (latent),read,src/attack/closure.py:42;356;446,,S,X05;X07;X09;X10,'img' in indices side rule breaks for 'def' or list subsets
+B47 (new),owner,doc,Censor-depth6.xlsx Main Files / Main Tables vs configs/targets/*.yaml,VIII;IX;XI,owner,X13,per-dataset lambda/sigma not committed; Table VIII baseline vs proposed lambda differ (COCO)
+B48 (new),yes (latent),read,FedCola/src/models/mome.py:1108-1111,,S,,colearn_param blocks is a no-op
+B49 (new),yes,ran,configs/paths/local_wsl.yaml:10; ./N/A/cifar-100-python,,S,,literal N/A/ data root
+B50 (new),yes,read,src/attack/closure.py:362;452; src/attack/joint.py:578-579,,M,X01;X02;X04;X08,no per-step lambda(t) / w_m / C_m / CLIP sim / weighted terms
+B51 (new),yes,ran,captures/review/p4_timing/cxgia_390_d2.log (Hydra LexerNoViableAltException on model.cli.--model_name),,S,X01;X05,victims selectable only through configs/model presets

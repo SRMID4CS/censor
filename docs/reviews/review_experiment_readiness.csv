@@ -1,0 +1,18 @@
+x_id,experiment,needs_caps,status,blockers,est_wall_clock_per_run_laptop,note
+X00,Regression: reproduce 2-3 old d6 numbers after fixes,C12;C14,ready,B32 (old GAN-free seeds unknown),~9 h per GIFD-type cell on 2 targets (full budget),old run dirs not on this machine; compare to workbook values with LEGACY_PINS
+X01,Timing + convergence calibration per attack x arch,C4;C5;C15,ready after fix,B50;B51;B24/B08 (new widths),short runs 2-4 min; 1 full target 2-8 h,d6/d12 per-step costs measured (C15)
+X02,CWSF schedule ablation (6 variants),C6;C5,needs impl,C6 enum + step index;B50,31-47 h per variant (d6),
+X03,DCBA uniform vs Gaussian (optional),-,ready,-,31-47 h per variant (d6),uniform = [1000]*13 = GIFD
+X04,Generic-pull diagnostic (CLIP sim vs LPIPS trajectory),C5,needs impl,B50,+5-10 % per run for logging,IG+MMGIA CLIP sim 0.68 at step 400 with a 9/10-correct caption (P4)
+X05,Image MSGI probes (subsets x archs x proxy sets),C8;C1,needs impl,C8 script;B46;B51;B24/B08,~1.5 min per (subset; target) at 500 steps,
+X06,Text MSGI (iterations to length/perfect),C1,ready,-,<=9 h (d6) / <=17 h (d12) per subset pair,B40 per-step record
+X07,MSGI transfer (proxy -> held-out),C8,needs impl,C8 script;B46,as X05,
+X08,Sensitivity sweep (new weights; alpha; tau; sigma/l_p if DCBA kept),C5,ready (single knobs),B50 for magnitudes,~15 min (CXGIA 2 targets x 1300) / 7 min (IG+MMGIA) per short run,
+X09,Factorial image-grad x GAN x CLIP incl. prior-only,C7,needs impl,prior-only switch (S);B46 if def subset,24-47 h per cell (d6),
+X10,Leave-one-out (MSGI/CLIP/CWSF/DCBA/TV/patch),C7,ready,B46 for MSGI=def + CLIP,31-47 h per cell (d6),
+X11,Unrelated-pair study,C9,ready,owner: k (k=5 measured correct),~47 h per dataset (CXGIA d6),ran at HEAD on 3 datasets (P4); P7 offsets
+X12,Unimodal image vs multimodal (optional),C10,needs impl,B31;B26;B18,24-47 h per cell,
+X13,Main table B=1 untrained (IG; MMGIA; GIFD; GIFD+MMGIA; CXGIA),C12;C14,ready after owner decisions,B47;B41 check;K1;aggregation script,~190 GPU-h per dataset (d6); ~570 for 3,
+X14,Batch sizes B=4; 8,C2,blocked,B22 (L),memory fits (<=5.5 GB est.); step cost unmeasurable,
+X15,Trained models (partial; converged) at B=1,C3,blocked,B44 (+trainer L);B43,as X13 + training (~14 min/epoch COCO d6 compute),
+X16,Defence sweep (Censor x3; DP x3),C11,needs impl,B45,31-47 h per cell (d6),clipping alone is a no-op vs cosine matching
