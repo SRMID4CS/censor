@@ -15,7 +15,7 @@
 #
 # Any flat key can be changed with  attack.flat.<key>=...  (or targets.flat.<key>, ...); an experiment preset uses
 # `override:` (unknown keys are rejected). Values marked ??? are owner-mandatory and must be given.
-# CALIBRATE DCBA FIRST for a new dataset: targets.dcba (peak_layer, sigma) is the paper's per-dataset choice.
+# GAN budget: the `dcba: {mode: uniform, total}` block in attack.flat is the GIFD step spec (DCBA itself is dropped, D2).
 defaults:
   - _self_
   - paths: local_wsl

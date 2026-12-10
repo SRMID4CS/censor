@@ -7,5 +7,7 @@ keep their old key, so aggregation never mixes versions inside a cell (scripts/e
 
 History:
   p2a-2026-12-10   Phase 2 + prep Phase A (B46 side, B52 ResNet patch gate, B53 GradViT patch form, V4 hash)
+  p2c-2026-12-10   prep Phase C (F1 trace, F2 clip_schedule, F3 img_match_weight, F5 mult, F6 grp: subsets,
+                   F7 defences, F8 DCBA removed, F9 caption ids)
 """
-CODE_VERSION = "p2a-2026-12-10"
+CODE_VERSION = "p2c-2026-12-10"

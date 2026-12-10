@@ -9,3 +9,4 @@ flat:
   CLIP_fused_loss: -1
   CLIP_confidence_loss: ${attack.clip_lambda_img}   # image-side lambda_cross^(0); text side = CLIP_lambda_txt (attack/phase2_defaults.yaml; not in the paper)
   CLIP_confidence_schedule: global_min
+  clip_schedule: exp_conf          # F2: lambda_0 * exp(-alpha * C_min), the paper CWSF (src/attack/schedules.py)

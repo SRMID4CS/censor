@@ -92,6 +92,50 @@ def apply_override(flat: dict[str, Any], override: dict[str, Any]) -> dict[str, 
     return flat
 
 
+# F5 (prep Phase C): sensitivity multiplier name -> the flat keys it scales. A CLIP weight <= 0 is the term's off gate
+# and is never scaled; 'same' (CLIP_lambda_txt) is not a number and is left alone.
+MULT_KEYS = {"clip": ("CLIP_loss", "CLIP_fused_loss", "CLIP_confidence_loss", "CLIP_lambda_txt"),
+             "patch": ("patch_prior",), "tv": ("total_variation",), "alpha": ("CLIP_confidence_alpha",),
+             "tau": ("CLIP_confidence_temp",), "theta_on": ("clip_warmup_theta",)}
+
+
+def apply_multipliers(flat: dict[str, Any], mult: dict[str, Any] | None) -> dict[str, Any]:
+    """attack.mult.<name> = f -> every key of MULT_KEYS[name] times f; f = 1 changes nothing (not even the type)."""
+    for name, factor in (mult or {}).items():
+        if name not in MULT_KEYS:
+            raise KeyError(f"attack.mult.{name}: unknown multiplier; known: {sorted(MULT_KEYS)}")
+        if isinstance(factor, bool) or not isinstance(factor, (int, float)) or factor < 0:
+            raise ValueError(f"attack.mult.{name}={factor!r} must be a number >= 0")
+        if factor == 1:
+            continue
+        for key in MULT_KEYS[name]:
+            v = flat.get(key)
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                continue
+            if name == "clip" and v <= 0:
+                continue
+            flat[key] = v * factor
+    return flat
+
+
+DP_CLIP_FILE = PROJECT_ROOT / "configs" / "defence" / "dp_clip.yaml"
+
+
+def resolve_defence_clip(flat: dict[str, Any], argv: list[str]) -> dict[str, Any]:
+    """F7: `defence_clip: auto` with `defence: dp_gauss` -> C from configs/defence/dp_clip.yaml[victim][dataset] (written
+    by scripts/exp/defence_calibrate.py), so the number enters the run key. Other defences: the key is left as is."""
+    if flat.get("defence") != "dp_gauss" or flat.get("defence_clip") != "auto":
+        return flat
+    victim = argv[argv.index("--model_name") + 1] if "--model_name" in argv else None
+    table = yaml.safe_load(DP_CLIP_FILE.read_text()) if DP_CLIP_FILE.is_file() else {}
+    c = ((table or {}).get(victim) or {}).get(flat.get("dataset"))
+    if c is None:
+        raise ValueError(f"defence_clip=auto: no C for victim {victim!r} / dataset {flat.get('dataset')!r} in "
+                         f"{DP_CLIP_FILE}; run scripts/exp/defence_calibrate.py first (or set defence_clip=<C>)")
+    flat["defence_clip"] = float(c)
+    return flat
+
+
 def build_cli(container: dict[str, Any]) -> tuple[dict[str, Any], dict[str, list]]:
     meta = container.get("_meta") or {}
     cli: dict[str, Any] = dict(meta.get("cli") or {})
@@ -117,9 +161,11 @@ def variant_of(cfg: DictConfig) -> str:
 
 def to_legacy(cfg: DictConfig) -> tuple[dict[str, Any], list[str]]:
     container = _container(cfg)
-    flat = apply_override(assemble_flat(container), container.get("override") or {})
+    flat = apply_multipliers(assemble_flat(container), (container.get("attack") or {}).get("mult"))   # F5
+    flat = apply_override(flat, container.get("override") or {})
     cli, cli_list = build_cli(container)
-    return flat, _build_argv({"cli": cli, "cli_list": cli_list})
+    argv = _build_argv({"cli": cli, "cli_list": cli_list})
+    return resolve_defence_clip(flat, argv), argv   # F7
 
 
 def _build_argv(meta: dict[str, Any]) -> list[str]:

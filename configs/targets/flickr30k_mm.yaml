@@ -12,6 +12,3 @@ cli:
 cli_list:
   --modalities: [img, txt, img+txt, img+txt]   # FedCola client types; Ks = clients per type
   --Ks: ["1", "1", "1"]
-dcba:
-  peak_layer: 7                   # paper l.1267
-  sigma: 5                        # l.1306; the d6 table favours sigma=3 for Flickr30k (l.1319) — OWNER: confirm

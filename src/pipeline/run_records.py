@@ -104,6 +104,7 @@ class RunRecords:
         self.notes: dict[str, Any] = {}
         self.targets: list[dict[str, Any]] = []
         self.true_gradients: list[dict[str, Any]] = []      # V4: sha256 + norm of the true gradient per target
+        self.defences: list[dict[str, Any]] = []            # F7: the defence per target (absent = none)
         self.started_at = _now()
         self._t0 = time.time()
         self._finished = False
@@ -131,9 +132,18 @@ class RunRecords:
     def note(self, **values: Any) -> None:
         self.notes.update(values)
 
-    def add_targets(self, epoch: int, exp_index: int, target_ids: list[int]) -> None:
-        self.targets.append({"epoch": int(epoch), "exp_index": int(exp_index),
-                             "target_ids": [int(t) for t in target_ids]})
+    def add_targets(self, epoch: int, exp_index: int, target_ids: list[int],
+                    caption_ids: list[int] | None = None) -> None:
+        entry = {"epoch": int(epoch), "exp_index": int(exp_index), "target_ids": [int(t) for t in target_ids]}
+        if caption_ids is not None:                          # F9: the dataset id each caption was read from
+            entry["caption_ids"] = [int(t) for t in caption_ids]
+        self.targets.append(entry)
+        self._write_targets()
+
+    def add_defence(self, epoch: int, target_id: Any, info: dict[str, Any]) -> None:
+        """F7: the defence applied to the observed gradient of this target (kind, strength, clip, seed, norms)."""
+        self.defences.append({"epoch": int(epoch), "target_id": target_id if isinstance(target_id, list)
+                              else int(target_id), **info})
         self._write_targets()
 
     def add_true_gradient(self, epoch: int, target_id: Any, sha256: str, norm: float) -> None:
@@ -146,7 +156,7 @@ class RunRecords:
         if self.run_dir is not None:
             self._safe("target_selection.json", _write_json, self.run_dir / "target_selection.json",
                        {"schema_version": SCHEMA_VERSION, "selections": self.targets,
-                        "true_gradients": self.true_gradients})
+                        "true_gradients": self.true_gradients, "defences": self.defences})
 
     def finish(self, exc: BaseException | None) -> None:
         """Write runtime_report.json; called once from the run loop's `finally`."""

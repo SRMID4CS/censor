@@ -18,6 +18,10 @@ Phase 2 (B46): the CLIP terms take the closure's side from the caller (`side='im
 string: with `indices='def'` or a list subset the old test `'img' in indices` picked the text side for the image
 closure. `side=None` (legacy callers) keeps the old rule, which every golden / paper subset string satisfies.
 Phase 2 (B53): the patch prior has the GradViT form by default (`patch_prior_form`, src/attack/priors.py).
+prep Phase C: `clip_schedule` picks lambda(t) of the CWSF term (F2, src/attack/schedules.py; `legacy` = the code
+above it, unchanged); `img_match_weight` scales the image-side matching term (F3, 0 = prior-only); a Tracer on the
+reconstructor (`self._tracer`) gets one line per due step (F1, src/attack/trace.py). The step context (t, T, layer,
+restart) comes from the joint loops in `self._step_ctx[side]`.
 """
 import logging
 
@@ -29,10 +33,11 @@ from inversefed.metrics import total_variation as TV
 from utils.data_holder import DataHolder
 from utils.text_utils import de_embed_text, get_text_from_tokens
 
-from src.attack.constants import CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, imsize_dict
+from src.attack.constants import CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, CLIP_SCHEDULES, imsize_dict
 from src.attack.cross_modal import clip_image_embedding, clip_text_embedding, clip_text_embedding_st
 from src.attack.costs import reconstruction_costs
 from src.attack.priors import patch_prior, patch_prior_loss  # noqa: F401 (patch_prior_loss: the frozen closure's global, T7d)
+from src.attack.schedules import NEEDS_CONF, cosine_t, warmup_conf
 
 logger = logging.getLogger("inversefed.reconstruction_algorithms")  # the same logger object as before the move
 
@@ -209,6 +214,11 @@ class ClosureMixin:
             return z_img, z_txt
 
         def closure():
+            # F1 / F2 (prep Phase C): this side's step context (t, T, layer, restart), set by the joint loops
+            ctx = getattr(self, '_step_ctx', {}).get('img' if img_side else 'txt')
+            tracer = getattr(self, '_tracer', None)
+            tr = {} if (tracer is not None and tracer.due(ctx)) else None
+            sim_cross = None
             # logger.info(f"label:{label}")
             num_images = label.shape[0]
             num_gradients = len(input_gradient)
@@ -283,6 +293,13 @@ class ClosureMixin:
                                                 weights=self.config['weights'], model = self.model)
                 if es_watch:   # B38: the gradient-matching loss alone (the plateau rule ignores the priors)
                     es_match += rec_loss.item()
+                match_w = self.config.get('img_match_weight', 1.0) if img_side else 1.0
+                if tr is not None:
+                    raw = rec_loss.item()
+                    tr['match'] = tr.get('match', 0.0) + raw
+                    tr['match_w'] = tr.get('match_w', 0.0) + match_w * raw
+                if match_w != 1.0:   # F3 (prep Phase C): image-side matching weight; prior-only = 0
+                    rec_loss = rec_loss * match_w
 
                 if self.config['total_variation'] > 0 and (self.config['model'] == 'FedCola_IMG' or self.config['model'] == 'FedCola_IMG_TXT') and ('img' in modality):
                     tv_loss = TV(x_trial)
@@ -334,6 +351,9 @@ class ClosureMixin:
                         clip_loss = 1 - torch.nn.functional.cosine_similarity(z_img, z_txt, dim=-1).mean()
                     rec_loss += clip_side_weight(self.config, indices, self.config['CLIP_loss'], side) * clip_loss
                     losses[6] = clip_loss.item()
+                    if tr is not None:   # F1
+                        lam = clip_side_weight(self.config, indices, self.config['CLIP_loss'], side)
+                        tr.update(clip=losses[6], lam=lam, clip_w=lam * losses[6])
 
                 # Add fused CLIP loss
                 if self.config['CLIP_fused_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT':
@@ -374,7 +394,12 @@ class ClosureMixin:
                     clip_fused_loss = clip_fused_loss_img if img_side else clip_fused_loss_txt
 
                     rec_loss += clip_side_weight(self.config, indices, self.config['CLIP_fused_loss'], side) * clip_fused_loss
-                    
+                    if tr is not None:   # F1
+                        lam = clip_side_weight(self.config, indices, self.config['CLIP_fused_loss'], side)
+                        tr.update(clip=clip_fused_loss.item(), lam=lam, clip_w=lam * clip_fused_loss.item(),
+                                  w_img=float(w_img), w_txt=float(w_txt), Q_img=float(self.quality_img),
+                                  Q_txt=float(self.quality_txt))
+
                     # Check convergence (Eq. 7)
                     sim_cross = torch.nn.functional.cosine_similarity(z_img, z_txt, dim=-1).mean()
                     if sim_cross > self.config['CLIP_convergence_threshold']:
@@ -384,7 +409,10 @@ class ClosureMixin:
                     losses[6] = clip_fused_loss.item()
 
                 # Add confidence-aware cross-modal regularization (Intrinsic-Extrinsic synergy)
-                if self.config['CLIP_confidence_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT':
+                clip_sched = self.config.get('clip_schedule', 'legacy')   # F2 (src/attack/schedules.py)
+                if clip_sched not in CLIP_SCHEDULES:
+                    raise ValueError(f"clip_schedule={clip_sched!r} is not one of {CLIP_SCHEDULES} (prep Phase C F2)")
+                if self.config['CLIP_confidence_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT' and clip_sched != 'none':
                     dm, ds = self.mean_std
                     x_trial_clamp = torch.clamp(x_trial * ds + dm, 0, 1)
                     
@@ -425,6 +453,9 @@ class ClosureMixin:
                         raise ValueError(f"CLIP_confidence_schedule={schedule_mode!r} is not one of "
                                          f"{CLIP_CONF_SCHEDULES} (ledger B10)")
                     conf = global_confidence   # B10: the C the schedule uses (logged below); static: average
+                    if clip_sched in NEEDS_CONF and not schedule_mode:
+                        raise ValueError(f"clip_schedule={clip_sched} needs a confidence mode in "
+                                         "CLIP_confidence_schedule (global_min / global_avg / modality_specific)")
                     if schedule_mode:
                         alpha = self.config.get('CLIP_confidence_alpha', 2.0)
                         decay_type = self.config.get('CLIP_conf_shed_decay', 'exponential')
@@ -440,16 +471,27 @@ class ClosureMixin:
                         elif schedule_mode == 'modality_specific':
                             conf = self.confidence_img if img_side else self.confidence_txt
 
+                    lambda_0 = clip_side_weight(self.config, indices, self.lambda_cross_initial, side)   # B37: per side
+                    if clip_sched in ('legacy', 'exp_conf') and schedule_mode:
                         # Compute lambda_cross based on decay type
-                        lambda_0 = clip_side_weight(self.config, indices, self.lambda_cross_initial, side)   # B37: per side
                         if decay_type == 'bell':
                             bell_k = self.config.get('CLIP_confidence_bell_k', 4.0)
                             lambda_cross = lambda_0 * bell_k * conf * (1 - conf)
                         else:  # 'exponential' (default)
                             lambda_cross = lambda_0 * torch.exp(-alpha * conf)
-                    else:
+                    elif clip_sched in ('legacy', 'constant'):
                         # Static weight if scheduling is disabled
                         lambda_cross = clip_side_weight(self.config, indices, self.config['CLIP_confidence_loss'], side)
+                    elif clip_sched == 'cosine_t':   # F2: time only
+                        if ctx is None:
+                            raise ValueError("clip_schedule=cosine_t needs the step context (joint loops only)")
+                        lambda_cross = cosine_t(lambda_0, ctx[0], ctx[1])
+                    else:   # warmup_conf (F2): latched per restart and side
+                        latch = self.__dict__.setdefault('_warmup_on', {})
+                        key = (ctx[3] if ctx is not None else 0, 'img' if img_side else 'txt')
+                        lambda_cross, latch[key] = warmup_conf(
+                            lambda_0, conf, alpha, self.config.get('clip_warmup_theta', 0.9),
+                            self.config.get('clip_warmup_rho', 0.1), latch.get(key, False))
                     if clip_grad_mode != 'legacy' and torch.is_tensor(lambda_cross):   # B01: lambda(t) is a scalar
                         lambda_cross = lambda_cross.detach()
 
@@ -464,7 +506,11 @@ class ClosureMixin:
                     clip_confidence_loss = clip_confidence_loss_img if img_side else clip_confidence_loss_txt
                     
                     rec_loss += lambda_cross * clip_confidence_loss
-                    
+                    if tr is not None:   # F1
+                        tr.update(clip=clip_confidence_loss.item(), lam=float(lambda_cross),
+                                  clip_w=float(lambda_cross) * clip_confidence_loss.item(),
+                                  w_img=float(w_img), w_txt=float(w_txt), conf=float(conf))
+
                     # Check convergence: when cross-modal similarity is high
                     sim_cross = torch.nn.functional.cosine_similarity(z_img, z_txt, dim=-1).mean()
                     if sim_cross > self.config['CLIP_convergence_threshold']:
@@ -480,8 +526,32 @@ class ClosureMixin:
                 self._es_obs = (es_match, *es_conf)
             if self.config['optim'] != "CMA-ES":
                 total_loss.backward()
+            if tr is not None:   # F1: one trace line (values already computed; evaluation under no_grad)
+                self._trace_line(tracer, tr, ctx, img_side, losses, es_conf, total_loss, x_trial,
+                                 sim_cross)
             return total_loss
         return closure
+
+    def _trace_line(self, tracer, tr, ctx, img_side, losses, es_conf, total_loss, x_trial, sim_cross):
+        """F1 (prep Phase C): write one trace line from values the closure already computed (src/attack/trace.py)."""
+        cfg = self.config
+        rec = {'side': 'img' if img_side else 'txt', 't': ctx[0], 'T': ctx[1], 'layer': ctx[2], 'restart': ctx[3]}
+        for name, k, wkey in (('tv', 0, 'total_variation'), ('image_norm', 2, 'image_norm'), ('kld', 4, 'KLD'),
+                              ('patch', 5, 'patch_prior')):
+            if losses[k]:
+                rec[name], rec[name + '_w'] = losses[k], losses[k] * cfg.get(wkey, 0)
+        rec.update(tr)
+        c_img, c_txt = getattr(self, 'confidence_img', None), getattr(self, 'confidence_txt', None)
+        if cfg.get('CLIP_confidence_loss', -1) <= 0:   # C_m from the stop rule's read-only copy (B38), if any
+            c_img, c_txt = es_conf
+        if c_img is not None:
+            rec['C_img'], rec['C_txt'] = float(c_img), float(c_txt)
+        if sim_cross is not None:
+            rec['sim_cross'] = float(sim_cross)
+        rec['total'] = total_loss.item()
+        if img_side and tracer.eval_due(ctx):
+            rec.update(tracer.evaluate(x_trial))
+        tracer.write(rec)
 
     def _score_trial(self, x_trial, input_gradient, label, indices='def'):
         # logger.info(f"score_trial label type:{type(label)}")

@@ -1,14 +1,8 @@
-# attack = cxgia — the full method: GIFD + CWSF + DCBA (Table C4). The DCBA peak / bandwidth come from the targets
-# preset (targets.dcba: the paper's per-dataset calibration); i_total = 13000, the GIFD budget (l.1245: DCBA
-# "redistributes a fixed optimisation budget ... without using additional compute").
-#   ablation D1: attack.flat.dcba.peak_layer=1|7|13      ablation D2: attack.flat.dcba.sigma=3|5|7
+# attack = cxgia — the full method: GIFD + CLIP + CWSF with the uniform GIFD budget (owner D2, 2026-12-10: DCBA is
+# dropped; prep_experiments F8). Until X02 picks the final schedule this equals `cwsf` (clip_schedule: exp_conf);
+# after X02 the chosen schedule is frozen HERE and every later run uses it.
+#   X02 levels:  attack.flat.clip_schedule=none|constant|cosine_t|exp_conf|warmup_conf   (src/attack/schedules.py)
 defaults:
   - cwsf
   - _self_
 name: cxgia
-flat:
-  dcba:
-    mode: gaussian
-    total: 13000
-    peak_layer: ${targets.dcba.peak_layer}
-    sigma: ${targets.dcba.sigma}

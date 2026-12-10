@@ -160,9 +160,14 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   Table VIII (`scripts/exp/`). S0 done on the laptop (15/15); CYBERSERVER1 half waits for the profile values + one
   owner run (report §3–4).
 
+- prep_experiments Phase C (features) built 2026-12-10, not yet committed: `docs/reviews/prep_phaseC_REPORT.md`. F1
+  trace (B50 fixed), F2 `clip_schedule`, F3 `img_match_weight`, F5 `attack.mult.*`, F6 `grp:` subsets + `msgi.py`,
+  F7 `defence` dp_gauss / topk (+ `defence_calibrate.py`, d6 C calibrated), F8 DCBA removed (`cxgia` = `cwsf`), F9
+  caption ids. CENSOR → backlog (B54). Golden numerically identical; 480 tests pass. CODE_VERSION `p2c-2026-12-10`.
+
 ### Next tasks (ordered)
-1. Owner: fill the CYBERSERVER1 profile, run S0 there (Phase B report §3). Then prep_experiments Phase C (features),
-   D (runbook).
+1. Owner: review / commit Phase C; prior-only cells decided (report §3: weight 0, constant λ, 1 restart). Then Phase D (runbook + defs, X01
+   first); re-run S0 on the laptop under the new code version. Cluster: Phase B report §3 when access works.
 2. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
@@ -172,8 +177,17 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   ResNet FedCola victim (`resnet18_full_d6`). GIFD is known to work well on ResNet, so a weak GIFD result there
   points at our pipeline, not the victim.
 - OWNER check: CYBERSERVER1 compute nodes have internet (assumed; `fetch_assets.sh` still makes runs offline-safe).
+- CENSOR in X16 (owner 2026-12-10: backlog; X16 runs the easy defences only). Adaptation, when picked up: a new
+  `censor` level in `src/defences/` (not `defense.py`, D4); per-layer orthogonal random direction with the true
+  layer norm; score the candidates with the FedCola pair loss after one local step; ALWAYS release the best of
+  `our_num_tries` (10); non-adaptive like the others (observed gradient only). See ledger B54.
 
 ### Commands that work now
+- prep Phase C: `python scripts/exp/msgi.py candidates --model <preset>` / `msgi.py select --model <preset> --img-exp
+  X05 --txt-exp X06`; `python scripts/exp/defence_calibrate.py --machine laptop --model fedcola_d6 --targets coco_mm
+  flickr30k_mm cifar100_mm`; run keys: `attack.flat.clip_schedule=…`, `attack.flat.img_match_weight=0`,
+  `attack.mult.<clip|patch|tv|alpha|tau|theta_on>=f`, `attack.flat.defence=dp_gauss|topk
+  attack.flat.defence_strength=…`, `attack.flat.img_indices=grp:<group>+…`, `attack.flat.trace_eval_every=N`.
 - Experiments (prep Phase B): `python scripts/exp/plan.py --exp S0` → `run_local.py --exp S0 --machine laptop
   --parallel 2` (or `make_slurm.py … && sbatch slurm/<XID>_<machine>.sbatch`) → `status.py --exp S0 --machine
   laptop` → `bash scripts/exp/sync_back.sh laptop --exp S0` → `aggregate.py --exp S0` → `tables.py --table VIII
@@ -255,6 +269,8 @@ tag `tdsc-before-refactor-v1`; after step 6 most of that code lives in `src/atta
 | B46 | M | CLIP side rule `'img' in indices`: with `img_indices='def'` or a list subset (programmatic MSGI) the image closure got the text-side CLIP term / λ | `src/attack/closure.py:41,181,356,446` at f4e1bfc; the GAN joint path passes `modality='img_txt'` to both closures (`joint.py:279,331,373`), so `modality` cannot replace it | X05 / X07 lists, X09 / X10 `def` + CLIP | **fixed 2026-12-10** (prep Phase A): `_gradient_closure(…, side='img'\|'txt')` from every caller (`closure_side`); `side=None` = the old rule (no pin needed: every golden / paper subset string names its side). Test TA-B46 `tests/attack/test_phase_a.py` |
 | B52 | M | **patch prior applied to victims without patches**: on a ResNet image path the run loop still applied it, with the name-rule patch size 8 (`mome_resnet18_full`) | prep Phase A V7 (`captures/prep/pa_gpu/v7_*`: `[resolve] WARNING … patch_size=8`) | every ResNet run (X05–X07, X18) | **fixed 2026-12-10** (owner: no patch prior on ResNet): `attack_run.gate_patch_prior` sets it to 0 and logs `[gate] patch prior OFF … (B52)`; pin `patch_prior_vit_only: false` (G8). Test TA-B52 |
 | B53 | L | **patch prior form ≠ GradViT**: the code summed SQUARED boundary differences; GradViT Eq. 8 sums the l2 norm per boundary (α₁ 1e-4) | `src/attack/priors.py:11-33`; GradViT §3.4.1 / §4.3 (prep Phase A V1) | every image run with the prior | **fixed 2026-12-10** (owner: GradViT form): `patch_prior_form: gradvit` (default; `squared` = pre-fix, pinned in golden). Weight unchanged at 1e-5 (X08 sweeps ×0.1–×10, i.e. up to GradViT's 1e-4). Test TA-B53 |
+| B50 | M | the attack never logged λ(t), w_m, C_m or CLIP sim per step; per-term losses raw only, GAN-free path only, every 100 its | `docs/reviews/review_implementations_REPORT.md` §4.2 | X01, X02, X04, X08 | **fixed 2026-12-10** (prep Phase C F1): `trace_every` (paper presets 50; DEFAULT 0) → `trace_<target>.jsonl`, raw + weighted terms, λ, w_m, C_m, Q_m, CLIP sim, wall; `trace_eval_every` adds LPIPS / PSNR / CLIP-vs-true-image. Changes nothing (TC-F1, smoke A vs B) |
+| B54 | L (legacy, D4) | **legacy defences are adaptive and the repo's CENSOR is not usable on FedCola**: `defense_method` also clips / compresses the *dummy* gradient inside the closure (`src/attack/closure.py`, defence block), i.e. the attacker knows the defence; `defense.orthogonal_gradient` (`defense.py:168`) scores candidates with CrossEntropy on `model(ground_truth)` (not the FedCola pair loss), never uses `epsilon`, and returns the TRUE gradient unchanged when no candidate lowers the loss | read 2026-12-10 (prep Phase C) | none in the plan | **not fixed (D4)**: the paper path uses the new non-adaptive `defence` key (`src/defences/`, F7); the validator refuses both keys together. CENSOR adapted (FedCola loss, always release the best candidate) is in the backlog |
 
 ## Implementation reference — Phase 1 (to be designed in the Phase-1 report)
 

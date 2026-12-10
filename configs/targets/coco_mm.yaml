@@ -12,6 +12,3 @@ cli:
 cli_list:
   --modalities: [img, txt, img+txt, img+txt]   # FedCola client types; Ks = clients per type
   --Ks: ["1", "1", "1"]
-dcba:
-  peak_layer: 7                   # "layer 7 as l_p for the COCO and Flickr30k datasets" (paper l.1267)
-  sigma: 5                        # l.1306; the d6 table favours sigma=7 for COCO (l.1318) — OWNER: confirm

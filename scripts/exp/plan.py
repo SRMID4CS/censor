@@ -30,6 +30,10 @@ def main() -> None:
         sig = tuple(j["overrides"])
         if sig not in cache:
             flat, argv, variant = common.resolve(j["overrides"])
+            steps = flat.get("steps") or []
+            if flat.get("img_recon_method") == "GAN_based" and len(set(steps)) > 1:   # D2 / F8: DCBA is dropped
+                raise ValueError(f"{a.exp} cell {j['cell']}: non-uniform GAN steps {steps} (DCBA was dropped, D2); "
+                                 "use attack.flat.dcba.total=<n> with mode uniform")
             cache[sig] = common.run_key(flat, argv, variant)
         j["run_key"] = cache[sig]
         j["code_version"] = CODE_VERSION

@@ -1,0 +1,7 @@
+# dp_gauss clip norm C = median true-gradient norm over the proxy ids (configs/proxy_targets.yaml),
+# per victim (--model_name) and dataset. Written by scripts/exp/defence_calibrate.py; read by
+# defence_clip: auto (src/config/legacy.py). Changing a value changes the dp_gauss run keys.
+mome_small_patch16_depth6:
+  CIFAR100_MM: 2.6997296368299835
+  Coco: 2.5744867321936735
+  Flickr30k: 2.593841152540597

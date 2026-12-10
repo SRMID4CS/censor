@@ -10,13 +10,12 @@ import itertools
 
 import pytest
 
-from src.config import compose_attack, gaussian_steps, to_legacy, validate_legacy_cfg, variant_of
+from src.config import compose_attack, to_legacy, validate_legacy_cfg, variant_of
 
 MM_TARGETS = ("cifar100_mm", "coco_mm", "flickr30k_mm")
 MODELS = ("fedcola_d6", "fedcola_d12")
 ATTACKS = ("ig", "ig_mmgia", "gifd", "gifd_mmgia", "cwf", "cwsf", "cxgia", "msgi")
 IG_BUDGET = ["attack.budget.img_max_iterations=13000", "attack.budget.txt_max_iterations=13000"]
-PAPER_PEAK = {"cifar100_mm": 13, "coco_mm": 7, "flickr30k_mm": 7}           # main.tex l.1267
 # USAGE.md §1: (img_recon_method, CLIP_fused_loss, CLIP_confidence_loss, CLIP_confidence_schedule); "L" = the image-side
 # lambda_cross^(0) every CLIP method shares (attack.clip_lambda_img, configs/attack/phase2_defaults.yaml; ledger B01/B37)
 SWITCHES = {"ig": ("GAN_free", -1, -1, False), "ig_mmgia": ("GAN_free", "L", -1, False),
@@ -62,15 +61,12 @@ def test_t9_every_paper_combination_composes_and_validates(attack, targets, mode
 
 
 @pytest.mark.parametrize("targets", MM_TARGETS)
-def test_t9_dcba_budgets(targets):
-    for attack in ("gifd", "gifd_mmgia", "cwf", "cwsf"):
+def test_t9_gan_budgets_uniform(targets):
+    """D2 / F8 (owner 2026-12-10): DCBA is dropped; every GAN preset, cxgia included, runs GIFD's [1000]*13."""
+    for attack in ("gifd", "gifd_mmgia", "cwf", "cwsf", "cxgia"):
         assert _flat(attack, targets)[1]["steps"] == [1000] * 13            # conventional GIFD, l.1245
-    cx = _flat("cxgia", targets)[1]["steps"]
-    assert cx == gaussian_steps(13000, PAPER_PEAK[targets], 5, 13)         # Eq. dcba-exp, l_p l.1267, sigma l.1306
-    assert abs(sum(cx) - 13000) <= 13                                       # same i_total (rounding only)
-    for peak in (1, 7, 13):                                                 # ablation D1 is one override away
-        assert _flat("cxgia", targets, extra=[f"attack.flat.dcba.peak_layer={peak}"])[1]["steps"] == \
-            gaussian_steps(13000, peak, 5, 13)
+    cx, cw = _flat("cxgia", targets)[1], _flat("cwsf", targets)[1]
+    assert {k: v for k, v in cx.items() if k != "exp_name"} == {k: v for k, v in cw.items() if k != "exp_name"}
 
 
 def test_t9_msgi_budget_is_the_paper_prestudy():

@@ -12,6 +12,9 @@ Phase 2 (B38): `early_stop` (default 'stop') — the text optimiser of each rest
 (GAN path: only once the image search has ended; the image runs its budget unless `early_stop_img_plateau`);
 each side records the step where its confidence C_m first held >= theta (with a snapshot, returned as an extra
 result entry); 'trace' only logs, 'none' = the pre-B38 loops. Rules and the GAN-layer handling: src/attack/early_stop.py.
+prep Phase C (F1 / F2): before each closure call the loops set `self._step_ctx[side] = (t, T, layer, restart)`: GAN
+image t = steps of earlier layers + step, T = sum(steps); text t / T = its own step count and budget; GAN-free t =
+iteration, T = that side's max iterations. Read by clip_schedule (cosine_t, warmup_conf latch) and the trace.
 """
 import logging
 
@@ -38,6 +41,11 @@ from src.attack.text_convergence import new_tracker
 logger = logging.getLogger("inversefed.reconstruction_algorithms")  # the same logger object as before the move
 
 
+def _subset_label(spec):
+    """F6 (prep Phase C): print_indices_summary (legacy) expects a string; a resolved grp: subset is an index list."""
+    return spec if isinstance(spec, str) else f"list of {len(spec)} parameter indices"
+
+
 class JointMixin:
     """Methods of MultimodalJointGradientReconstructor (listed FIRST in its bases, so they override GradientReconstructor's exactly as when they were defined in the class body)."""
 
@@ -58,8 +66,8 @@ class JointMixin:
         # Print gradient indices configuration for debugging
         print_indices_summary(
             self.model, 
-            img_indices=self.config.get('img_indices', 'def'),
-            txt_indices=self.config.get('txt_indices', 'def')
+            img_indices=_subset_label(self.config.get('img_indices', 'def')),   # F6: grp: subsets are index lists
+            txt_indices=_subset_label(self.config.get('txt_indices', 'def'))
         )
 
         self.images = self._init_images(img_shape)
@@ -188,6 +196,7 @@ class JointMixin:
         # B07 (Phase 2): text steps already run = the sum of the EARLIER layers' steps (legacy used index * steps, the
         # current layer's count times its index: wrong whenever the DCBA steps differ per layer, e.g. gaussian).
         txt_done = sum(int(s) for s in self.config['steps'][:index])
+        img_total = sum(int(s) for s in self.config['steps'])   # F1/F2: the image budget T of the step context
         text_recon_completed = txt_done >= self.txt_max_iterations
 
         learning_rate = self.config['lr_io'][index]
@@ -276,6 +285,7 @@ class JointMixin:
                     if m.steps >= txt_cap:
                         m.stop('budget')
                         return None
+                    self.__dict__.setdefault('_step_ctx', {})['txt'] = (m.steps, txt_cap, index, trial)   # F1/F2
                     text_closure = self._gradient_closure(text_optimizer, _x[trial].detach(), self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality, side='txt')
                     loss = text_closure()
                     text_optimizer.step()
@@ -328,6 +338,7 @@ class JointMixin:
                 text_optimizer.zero_grad()
                 self.dummy_z = dummy_z[trial]
 
+                self.__dict__.setdefault('_step_ctx', {})['img'] = (txt_done + current_step, img_total, index, trial)   # F1/F2
                 closure = self._gradient_closure(optimizer, _x[trial], self.input_data, labels_opt.detach(), losses, indices=self.config['img_indices'], modality=self.modality, side='img')
                 rec_loss = closure()
 
@@ -370,6 +381,7 @@ class JointMixin:
                 # B07: running text step count; `<` gives exactly txt_max_iterations steps (legacy `>=` gave one more)
                 if txt_done + current_step < self.txt_max_iterations and self.config['txt_recon_method'] == 'GAN_free':
                     img_for_text = _x[trial].detach() if shared_recon else img_for_text_opt
+                    self.__dict__.setdefault('_step_ctx', {})['txt'] = (txt_done + current_step, min(self.txt_max_iterations, img_total), index, trial)   # F1/F2
                     text_closure = self._gradient_closure(text_optimizer, img_for_text, self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality, side='txt')
                     text_rec_loss = text_closure()
 
@@ -524,6 +536,7 @@ class JointMixin:
                     es = self._es   # B38 (None = the pre-B38 loop): a stopped side is frozen, the other goes on
                     if self.config['img_recon_method'] == 'GAN_free' and iteration < self.img_max_iterations and (es is None or not es.mon[trial]['img'].stopped):
                         txt_for_img = x_t_hat_to_opt[trial].detach() if shared_recon else x_t_hat_to_opt[trial]
+                        self.__dict__.setdefault('_step_ctx', {})['img'] = (iteration, self.img_max_iterations, None, trial)   # F1/F2
                         image_closure = self._gradient_closure(image_optimizer[trial], x_i_hat_to_opt[trial], self.input_data, txt_for_img, image_losses, indices=self.config.get('img_indices'), modality='img', side='img')
                         image_rec_loss = image_optimizer[trial].step(image_closure)
                         image_rec_loss = image_rec_loss.item()
@@ -537,6 +550,7 @@ class JointMixin:
 
                     if self.config['txt_recon_method'] == 'GAN_free' and iteration < self.txt_max_iterations and (es is None or not es.mon[trial]['txt'].stopped):
                         img_for_txt = x_i_hat_to_opt[trial].detach() if shared_recon else x_i_hat_to_opt[trial]
+                        self.__dict__.setdefault('_step_ctx', {})['txt'] = (iteration, self.txt_max_iterations, None, trial)   # F1/F2
                         text_closure = self._gradient_closure(text_optimizer[trial], img_for_txt, self.input_data, x_t_hat_to_opt[trial], text_losses, indices=self.config.get('txt_indices'), modality='txt', side='txt')
                         text_rec_loss = text_optimizer[trial].step(text_closure)
                         text_rec_loss = text_rec_loss.item()

@@ -47,8 +47,14 @@ def load_def(xid: str) -> dict[str, Any]:
     return d
 
 
-def target_ids(spec: dict[str, Any]) -> list[int]:
-    """The id rule (D4): first, first + increment, ... (n ids); or an explicit list `ids`."""
+PROXY_TARGETS = REPO / "configs" / "proxy_targets.yaml"
+
+
+def target_ids(spec: dict[str, Any] | str) -> list[int]:
+    """The id rule (D4): first, first + increment, ... (n ids); or an explicit list `ids`; or `proxy` = the MSGI /
+    defence-calibration ids of configs/proxy_targets.yaml (disjoint from every evaluation id)."""
+    if spec == "proxy":
+        spec = yaml.safe_load(PROXY_TARGETS.read_text(encoding="utf-8"))
     if "ids" in spec:
         return [int(i) for i in spec["ids"]]
     return [int(spec["first"]) + k * int(spec["increment"]) for k in range(int(spec["n"]))]

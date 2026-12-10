@@ -15,6 +15,3 @@ cli:
 cli_list:
   --modalities: [img, txt, img+txt, img+txt]   # FedCola client types; Ks = clients per type
   --Ks: ["1", "1", "1"]
-dcba:                             # paper calibration for CXGIA (attack=cxgia reads it)
-  peak_layer: 13                  # "layer 13 for CIFAR-100" (paper l.1267)
-  sigma: 5                        # "moderate concentration (sigma=5) generally" (l.1306); OWNER: confirm per dataset

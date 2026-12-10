@@ -86,4 +86,46 @@ def validate_legacy_cfg(flat: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"patch_prior_form={flat['patch_prior_form']!r} is not one of {PATCH_PRIOR_FORMS} (ledger B53)")
     if "patch_prior_vit_only" in flat and not isinstance(flat["patch_prior_vit_only"], bool):   # B52
         raise ValueError(f"patch_prior_vit_only={flat['patch_prior_vit_only']!r} must be true or false (ledger B52)")
+    _validate_phase_c(flat)
     return flat
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _validate_phase_c(flat: dict[str, Any]) -> None:
+    """prep_experiments Phase C keys (F1, F2, F3, F7); absent keys take their DEFAULT_CONFIG / run-loop defaults."""
+    from src.attack.constants import CLIP_SCHEDULES, DEFENCES
+    from src.attack.schedules import NEEDS_CONF
+    cs = flat.get("clip_schedule", "legacy")
+    if cs not in CLIP_SCHEDULES:
+        raise ValueError(f"clip_schedule={cs!r} is not one of {CLIP_SCHEDULES} (F2)")
+    if cs in NEEDS_CONF and flat.get("CLIP_confidence_loss", -1) > 0 and not flat.get("CLIP_confidence_schedule"):
+        raise ValueError(f"clip_schedule={cs} needs a confidence mode in CLIP_confidence_schedule (F2)")
+    th = flat.get("clip_warmup_theta", 0.9)
+    if not _num(th) or not 0 <= th < 1:
+        raise ValueError(f"clip_warmup_theta={th!r} must be in [0, 1) (F2)")
+    for key in ("clip_warmup_rho", "img_match_weight"):
+        v = flat.get(key, 0)
+        if not _num(v) or v < 0:
+            raise ValueError(f"{key}={v!r} must be a number >= 0 (F2 / F3)")
+    for key in ("trace_every", "trace_eval_every"):
+        v = flat.get(key, 0)
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            raise ValueError(f"{key}={v!r} must be an integer >= 0 (F1)")
+    if "true_gradient_only" in flat and not isinstance(flat["true_gradient_only"], bool):
+        raise ValueError(f"true_gradient_only={flat['true_gradient_only']!r} must be true or false (F7)")
+    d, s = flat.get("defence", "none"), flat.get("defence_strength", 0)
+    if d not in DEFENCES:
+        raise ValueError(f"defence={d!r} is not one of {DEFENCES} (F7)")
+    if d != "none" and flat.get("defense_method") not in (None, "None", [], ""):
+        raise ValueError(f"defence={d!r} and the legacy defense_method={flat['defense_method']!r}: use one (F7)")
+    if d == "dp_gauss":
+        c = flat.get("defence_clip")
+        if not _num(s) or s < 0:
+            raise ValueError(f"dp_gauss: defence_strength (z) = {s!r} must be >= 0 (F7)")
+        if not _num(c) or c <= 0:
+            raise ValueError(f"dp_gauss: defence_clip (C) = {c!r} must be a number > 0 (F7)")
+    if d == "topk" and (not _num(s) or not 0 < s <= 100):
+        raise ValueError(f"topk: defence_strength (p, % kept) = {s!r} must be in (0, 100] (F7)")

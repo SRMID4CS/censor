@@ -16,9 +16,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common  # noqa: E402
 
-COLS = ["run_key", "xids", "machine", "gpu", "target_id", "seed", "code_version", "commit", "dirty", "env_lock",
+COLS = ["run_key", "xids", "machine", "gpu", "target_id", "caption_id", "seed", "code_version", "commit", "dirty", "env_lock",
         "status", "arch", "pretrained", "dataset", "attack", "optim", "clip_schedule", "defense", "img_indices",
-        "txt_indices", "restarts", "patch_prior_form",
+        "txt_indices", "restarts", "patch_prior_form", "clip_conf_mode", "img_match_weight", "defence",
+        "defence_strength", "defence_clip", "img_steps", "txt_steps",
         "lpips_vgg", "lpips_alex", "psnr", "ssim", "mse", "es_lpips_vgg", "es_lpips_alex", "es_psnr", "es_ssim",
         "text_bleu", "text_rouge1", "text_rougeL", "text_perfect_match", "text_length_iter", "text_perf_iter",
         "img_conv_step", "txt_conv_step", "txt_stop_step", "tg_sha256", "tg_norm", "wall_seconds",
@@ -36,12 +37,16 @@ def flatten(r: dict, path: Path) -> dict:
     c, m, e, t = r["config"], r["metrics"], r["metrics_es"], r["text"]
     st = (r.get("stops") or [{}])[0]
     row = {"run_key": r["run_key"], "xids": ";".join(r.get("xids", [])), "machine": r["machine"], "gpu": r["gpu"],
-           "target_id": r["target_id"], "seed": r["seed"], "code_version": r.get("code_version"),
+           "target_id": r["target_id"], "caption_id": r.get("caption_id", r["target_id"]), "seed": r["seed"], "code_version": r.get("code_version"),
            "commit": r["commit"][:10], "dirty": r["dirty"], "env_lock": r["env_lock"], "status": r["status"],
            "arch": c.get("arch"), "pretrained": c.get("pretrained"), "dataset": c.get("dataset"),
            "attack": c.get("attack"), "optim": c.get("optim"), "clip_schedule": c.get("clip_schedule"),
            "defense": c.get("defense"), "img_indices": c.get("img_indices"), "txt_indices": c.get("txt_indices"),
            "restarts": c.get("restarts"), "patch_prior_form": c.get("patch_prior_form"),
+           "clip_conf_mode": c.get("clip_conf_mode"), "img_match_weight": c.get("img_match_weight"),
+           "defence": c.get("defence", "none"), "defence_strength": c.get("defence_strength"),
+           "defence_clip": c.get("defence_clip"),
+           "img_steps": c.get("img_steps"), "txt_steps": c.get("txt_steps"),
            **{k: m.get(k) for k in ("lpips_vgg", "lpips_alex", "psnr", "ssim", "mse")},
            **{f"es_{k}": e.get(k) for k in ("lpips_vgg", "lpips_alex", "psnr", "ssim")},
            **{f"text_{k}": t.get(k) for k in ("bleu", "rouge1", "rougeL", "perfect_match", "length_iter", "perf_iter")},

@@ -33,6 +33,21 @@ flat:
   patch_prior_vit_only: true   # B52, owner 2026-12-10: no patch prior on a victim without patches (ResNet image path)
   image_norm: 0                # B12 / T9, owner 2026-12-07: the image-norm prior is OFF for every method (shared
                                # component; floors: 1e-6 GIFD-type, IG off in code; the term was ~8e-9 vs a 0.15-0.3 loss)
+  # --- prep Phase C (2026-12-10) ---
+  clip_schedule: constant      # F2: lambda(t) of the CWSF term when it is on (cwsf / cxgia: exp_conf); src/attack/schedules.py
+  clip_warmup_theta: 0.9       # F2 warmup_conf theta_on (provisional; reset from the X01 C(t) traces)
+  clip_warmup_rho: 0.1         # F2 warmup_conf: lambda = rho * lambda_0 before switch-on
+  img_match_weight: 1.0        # F3: image-side gradient-matching weight; 0 = prior-only (X09)
+  trace_every: 50              # F1: trace_<target>.jsonl, loss terms every 50 steps (cheap); 0 = off
+  trace_eval_every: 0          # F1: + LPIPS / PSNR / CLIP vs the true image (costs a forward each); X01 / X02 turn it on
+  defence: none                # F7: none | dp_gauss | topk, on the observed gradient only (src/defences/)
+  defence_strength: 0          # F7: dp_gauss z (std = z * C) | topk p (% kept per layer)
+  defence_clip: auto           # F7: dp_gauss C; auto = configs/defence/dp_clip.yaml[victim][dataset] (resolved at compose)
+  true_gradient_only: false    # F7: calibration probe: record the true-gradient norm per target, no attack
+# F5: sensitivity multipliers on the base values (src/config/legacy.py:apply_multipliers); x1 leaves the config as is.
+#   clip -> both CLIP lambdas (image term weight and CLIP_lambda_txt), patch -> patch_prior, tv -> total_variation,
+#   alpha -> CLIP_confidence_alpha, tau -> CLIP_confidence_temp, theta_on -> clip_warmup_theta
+mult: {clip: 1.0, patch: 1.0, tv: 1.0, alpha: 1.0, tau: 1.0, theta_on: 1.0}
 # lambda_cross^(0) per modality for every CLIP method preset (ledger B37; EXPERIMENTS.md §3.0 has the tuning record).
 #   clip_lambda_img -> the term weight (ig_mmgia, gifd_mmgia: CLIP_fused_loss; cwf, cwsf, cxgia: CLIP_confidence_loss),
 #                      used by the image-side closure; it is also the term's on/off gate (<= 0 switches the term off

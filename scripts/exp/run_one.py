@@ -62,6 +62,8 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
     rr = json.loads(Path(rr_files[0]).read_text())
     ts = json.loads((adir / "target_selection.json").read_text())
     tg = (ts.get("true_gradients") or [{}])[0]
+    sel = (ts.get("selections") or [{}])[0]
+    dfc = (ts.get("defences") or [{}])[0]
     tid = job["target_id"]
     ep = adir / "epoch_0"
     met = _last_row(str(ep / "table_Metrics.csv"))
@@ -83,9 +85,15 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
                       ("es", ep / ("joint_es_converged" if not layers else "es_converged") / f"{tid}_gen.png")):
         if src.exists():
             shutil.copyfile(src, exp / f"{name}.png"); files[name] = f"export/{name}.png"
+    tr = ep / f"trace_{tid}.jsonl"                            # the run loop writes into its epoch folder
+    if tr.exists():                                          # F1: the per-step trace, gzipped (~0.2 MB for GIFD)
+        import gzip
+        with open(tr, "rb") as fi, gzip.open(exp / "trace.jsonl.gz", "wb") as fo:
+            shutil.copyfileobj(fi, fo)
+        files["trace"] = "export/trace.jsonl.gz"
     return {
         "schema": 1, "run_key": job["run_key"], "xids": job.get("xids", [job["xid"]]), "cell": job["cell"],
-        "target_id": tid, "seed": job["seed"], "code_version": job.get("code_version"),
+        "target_id": tid, "caption_id": (sel.get("caption_ids") or [tid])[0], "seed": job["seed"], "code_version": job.get("code_version"),
         "commit": git["commit"], "dirty": git["dirty"], "machine": prof["name"], "host": socket.gethostname(),
         "gpu": rr.get("environment", {}).get("device_name"), "torch": rr.get("environment", {}).get("torch"),
         "env_lock": lock, "status": rr.get("status"),
@@ -93,7 +101,14 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
                    "dataset": flat.get("dataset"), "attack": job["cell"].get("attack"), "optim": flat.get("optim"),
                    "img_steps": (sum(flat["steps"]) if flat.get("img_recon_method") == "GAN_based" and flat.get("steps")
                                  else flat.get("img_max_iterations")),
-                   "txt_steps": flat.get("txt_max_iterations"), "clip_schedule": flat.get("CLIP_confidence_schedule"),
+                   "txt_steps": flat.get("txt_max_iterations"), "clip_schedule": flat.get("clip_schedule"),
+                   "clip_conf_mode": flat.get("CLIP_confidence_schedule"),
+                   "img_match_weight": flat.get("img_match_weight", 1.0),
+                   "weights": {k: flat.get(k) for k in ("total_variation", "patch_prior", "CLIP_confidence_alpha",
+                                                        "CLIP_confidence_temp", "clip_warmup_theta", "clip_warmup_rho")},
+                   "defence": flat.get("defence", "none"), "defence_strength": flat.get("defence_strength"),
+                   "defence_clip": flat.get("defence_clip") if flat.get("defence") == "dp_gauss" else None,
+                   "unrelated_target_offset": flat.get("unrelated_target_offset"),
                    "clip_terms": {k: flat.get(k) for k in ("CLIP_loss", "CLIP_fused_loss", "CLIP_confidence_loss")},
                    "clip_lambda_txt": flat.get("CLIP_lambda_txt"), "defense": flat.get("defense_method"),
                    "defense_setting": flat.get("defense_setting"), "img_indices": flat.get("img_indices"),
@@ -101,6 +116,7 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
                    "restarts": flat.get("restarts"), "patch_prior": flat.get("patch_prior"),
                    "patch_prior_form": flat.get("patch_prior_form"), "set_seed": flat.get("set_seed")},
         "true_gradient": {"sha256": tg.get("sha256"), "norm": tg.get("norm")},
+        "observed_gradient_norm": dfc.get("norm_after", tg.get("norm")),
         "metrics": pick(pre), "metrics_es": pick(es_pre),
         "text": {k: txt.get(k) for k in ("bleu", "rouge1", "rougeL", "perfect_match", "length_iter", "perf_iter",
                                           "inferred_length", "true_length")},

@@ -1,0 +1,7 @@
+# Proxy target ids (prep_experiments Phase C, F6 / F7): MSGI probes and the dp_gauss clip calibration run on these,
+# never on evaluation targets. 1003, 1023, ..., 1083: disjoint from the evaluation ids (10, 20, ..., 200 at N_EVAL 20),
+# the unrelated-pair captions (id + 5), and the ~100-target backlog (10 ... 1000); inside the 1280 ids the data bundle
+# covers (scripts/setup/fetch_data.sh --num-images 256). Experiment defs use them with `targets: proxy`.
+first: 1003
+increment: 20
+n: 5

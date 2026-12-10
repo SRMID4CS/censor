@@ -16,7 +16,7 @@ axes:
     ig_mmgia:   [attack=ig_mmgia, attack.budget.img_max_iterations=100, attack.budget.txt_max_iterations=100]
     gifd:       [attack=gifd, attack.flat.dcba.total=26]
     gifd_mmgia: [attack=gifd_mmgia, attack.flat.dcba.total=26]
-    cxgia:      [attack=cwsf, attack.flat.dcba.total=26]     # D2: cxgia = GIFD + CLIP + CWSF, uniform schedule
+    cxgia:      [attack=cxgia, attack.flat.dcba.total=26]    # D2 / F8: cxgia = GIFD + CLIP + CWSF, uniform steps
   dataset:
     coco:   [targets=coco_mm]
     flickr: [targets=flickr30k_mm]

@@ -69,3 +69,8 @@ EARLY_STOP_MODES = ("none", "trace", "stop")
 TEXT_METRICS_MODES = ("clean", "legacy")
 # B40: the values `text_convergence` accepts (src/attack/text_convergence.py).
 TEXT_CONVERGENCE_MODES = ("reported", "legacy")
+# prep Phase C, F2: lambda_cross(t) of the CWSF term (`clip_schedule`, src/attack/schedules.py). `legacy` = the
+# CLIP_confidence_schedule path as before F2 (DEFAULT_CONFIG, golden); the others are the X02 ablation levels.
+CLIP_SCHEDULES = ("legacy", "none", "constant", "cosine_t", "exp_conf", "warmup_conf")
+# prep Phase C, F7: defences on the OBSERVED gradient only (src/defences/; the attacker does not know about them).
+DEFENCES = ("none", "dp_gauss", "topk")

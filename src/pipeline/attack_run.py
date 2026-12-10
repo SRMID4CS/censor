@@ -235,6 +235,56 @@ def true_gradient_fingerprint(input_gradient):
     return h.hexdigest(), sq ** 0.5
 
 
+def resolve_group_subsets(model, config_m, logger):
+    """F6 (prep Phase C): `grp:<group>+...` subsets -> the victim's parameter indices (src/attack/subsets.py). Other
+    specs are left as they are. Pure reads of the parameter names; no RNG."""
+    from src.attack.subsets import is_group_spec, resolve_subset
+    for key in ('indices', 'img_indices', 'txt_indices'):
+        spec = config_m.get(key)
+        if is_group_spec(spec):
+            config_m[key] = resolve_subset(model, spec)
+            logger.info(f"[resolve] {key} {spec} -> {len(config_m[key])} parameter tensors (F6)")
+
+
+def caption_ids_for(config, image_ids):
+    """F9 (prep Phase C): the dataset id each attacked caption comes from. The unrelated-pair study reads the caption of
+    id + `unrelated_target_offset` (only with num_images 1 on the multimodal client, as the run loop does)."""
+    off = config.get('unrelated_target_offset', -1)
+    if config['model'] == 'FedCola_IMG_TXT' and config['num_images'] == 1 and off is not None and off > 0:
+        return [int(t) + int(off) for t in image_ids]
+    return [int(t) for t in image_ids]
+
+
+def observed_gradient(input_gradient, config, target_id, records, epoch, logger):
+    """F7 (prep Phase C): the gradient the attacker observes, after the defence (src/defences/). The attack itself is
+    not told (non-adaptive); the true-gradient fingerprint (V4) was taken before this."""
+    kind = config.get('defence', 'none')
+    if kind == 'none':
+        return input_gradient
+    legacy = config.get('defense_method')
+    if legacy not in (None, 'None', [], ''):
+        raise ValueError(f"defence={kind!r} together with the legacy defense_method={legacy!r}; use one")
+    from src.defences import apply_defence, noise_seed
+    out, info = apply_defence(input_gradient, kind, config.get('defence_strength'), config.get('defence_clip'),
+                              seed=noise_seed(config.get('set_seed'), target_id), device=input_gradient[0].device)
+    logger.info(f"[defence] {info}")
+    records.add_defence(epoch, target_id, info)
+    return out
+
+
+def attach_tracer(rec_machine, config, save_dir, target_id, ground_truth, mean_std, device):
+    """F1 (prep Phase C): a Tracer on the reconstructor when `trace_every` > 0 (src/attack/trace.py), else None."""
+    every = int(config.get('trace_every', 0) or 0)
+    if every <= 0:
+        return None
+    from src.attack.trace import Tracer
+    clip = ((rec_machine.CLIP_model, rec_machine.CLIP_processor) if hasattr(rec_machine, 'CLIP_model') else None)
+    gt = ground_truth if config['model'] in ('FedCola_IMG_TXT', 'FedCola_IMG') else None
+    rec_machine._tracer = Tracer(os.path.join(save_dir, f'trace_{int(target_id)}.jsonl'), every,
+                                 int(config.get('trace_eval_every', 0) or 0), int(target_id), gt, mean_std, device, clip)
+    return rec_machine._tracer
+
+
 def _apply_determinism(config, logger):
     """B33 (Phase 2): flat key `deterministic` (default True) makes GPU runs repeatable where PyTorch can.
 
@@ -558,6 +608,7 @@ def _run(args, variant, records):
         for key in inversefed.reconstruction_algorithms.DEFAULT_CONFIG:
             if key in config and key not in config_m:
                 config_m[key] = config[key]
+        resolve_group_subsets(model, config_m, logger)   # F6 (prep Phase C): grp:<groups> -> parameter indices
 
         G = None
         if args.checkpoint_path:
@@ -630,7 +681,8 @@ def _run(args, variant, records):
                 else:
                     labels = torch.cat(labels)
 
-            records.add_targets(epoch, i, tid_list)          # step 5: target_selection.json
+            caption_ids = caption_ids_for(config, tid_list)   # F9 (prep Phase C): unrelated pairs read id + offset
+            records.add_targets(epoch, i, tid_list, caption_ids=caption_ids)   # step 5: target_selection.json
 
             if config['model'] == 'FedCola_IMG_TXT':
                 input_shape = (3, ground_truth.shape[-2], ground_truth.shape[-1])
@@ -685,6 +737,11 @@ def _run(args, variant, records):
                     input_gradient = torch.autograd.grad(target_loss, model.parameters())
 
                 records.add_true_gradient(epoch, target_id, *true_gradient_fingerprint(input_gradient))   # V4
+                if config.get('true_gradient_only', False):   # F7 calibration probe: the fingerprint / norm only
+                    logger.info(f'[probe] true_gradient_only: target {target_id} recorded, no attack')
+                    best_noise_loss = target_loss   # read after the target loop (noise-gradient-norm table)
+                    continue
+                input_gradient = observed_gradient(input_gradient, config, target_id, records, epoch, logger)   # F7
 
                 # compute the input_gradient norm
                 if variant == 'joint':
@@ -758,7 +815,13 @@ def _run(args, variant, records):
                 txt_shape = resolve_txt_shape(model, args.seq_len, config['dataset'], logger)
                 assert_victim_input_size(model, input_shape, logger)
 
-                result = rec_machine.reconstruct(input_gradient, None if variant == 'joint' else labels_to_support, img_shape=input_shape, dryrun=iter_dryrun, txt_shape=txt_shape)
+                tracer = attach_tracer(rec_machine, config, save_dir, tid_list[0], ground_truth, (dm, ds), setup['device'])   # F1
+                try:
+                    result = rec_machine.reconstruct(input_gradient, None if variant == 'joint' else labels_to_support, img_shape=input_shape, dryrun=iter_dryrun, txt_shape=txt_shape)
+                finally:
+                    if tracer is not None:
+                        tracer.close()
+                        logger.info(f'[trace] {tracer.lines} lines -> {tracer.path}')
                 if iter_dryrun:
                     continue
                 if getattr(rec_machine, 'early_stop_report', None):   # B38: steps run, convergence / plateau steps
