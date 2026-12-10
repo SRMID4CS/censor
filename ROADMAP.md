@@ -169,19 +169,27 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   `EXPERIMENTS.md` (old plan → `docs/EXPERIMENTS_v1.md`), defs for every §5 experiment, `budget:` / `msgi:` / named
   target sets in the planner, `convergence.py` (X01), `msgi.py transfer` (X07), `ig_cxgia` preset; trace eval every 250
   steps in paper presets. 502 tests pass. **Dry plan: ≈ 8 400 laptop GPU-h at the full budget → X01 must cut ~10×.**
+  Committed 2026-12-10 (3af7548).
+- S0 rerun and R0 run on the laptop on 2026-12-11 (S0 15/15; R0 10/10, 3.15 GPU-h): `docs/reviews/prep_R0_REPORT.md`.
+  R0 is a **no-go for ResNet**. The rd6 image gradient carries almost no image information (random init, BatchNorm in
+  eval mode): unrelated images reach a gradient cosine of 0.964. Text attacks work. Owner 2026-12-11: **ResNet → backlog**.
+  The ResNet halves of X05 / X05R / X06 are commented out (manifests: 60 / 8 / 40 jobs, d6 keys unchanged); X18 has
+  `priority: backlog`. Tooling bug B55 is ledgered.
 
 ### Next tasks (ordered)
-1. Owner: review / commit Phase D; finish S0 on the laptop; approve R0 (≈ 3 h) and X01 (15 jobs ≈ 80 h, or 30 at
-   n = 2); write `configs/budget/calibrated.yaml` from X01; cut scope (EXPERIMENTS.md §0.2). Cluster: Phase B report
-   §3 when access works.
-2. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
+1. `docs/batched_restarts.md`: the restart-batching speed-up (owner 2026-12-11), then the experiment runs.
+2. Owner: approve X01 (15 jobs ≈ 80 h, or 30 at n = 2); write `configs/budget/calibrated.yaml` from X01; cut scope
+   (EXPERIMENTS.md §0.2). Cluster: Phase B report §3 when access works.
+3. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
 ### Backlog (owner 2026-12-10)
 - If time: ~100 targets for 2–3 main baseline results (X13 subset), on top of N_EVAL = 20.
-- Before committing GPU time to ResNet runs (X05–X07, X18): diagnose locally that the attacks work on the
-  ResNet FedCola victim (`resnet18_full_d6`). GIFD is known to work well on ResNet, so a weak GIFD result there
-  points at our pipeline, not the victim.
+- **ResNet victim** (owner 2026-12-11; R0 no-go, `docs/reviews/prep_R0_REPORT.md`): the ResNet halves of X05 /
+  X05R / X06 and all of X18 (Table VI, "ResNet victim"). To re-enable:
+  1. Fix the victim's image-gradient information first. Options: MSGI with the early / mid subsets (a GIFD check costs
+     about 0.75 GPU-h), or a pretrained image path (reverses the 2026-12-10 random-init decision).
+  2. Then uncomment the `rd6` lines in the defs and replan.
 - OWNER check: CYBERSERVER1 compute nodes have internet (assumed; `fetch_assets.sh` still makes runs offline-safe).
 - CENSOR in X16 (owner 2026-12-10: backlog; X16 runs the easy defences only). Adaptation, when picked up: a new
   `censor` level in `src/defences/` (not `defense.py`, D4); per-layer orthogonal random direction with the true
@@ -277,6 +285,7 @@ tag `tdsc-before-refactor-v1`; after step 6 most of that code lives in `src/atta
 | B53 | L | **patch prior form ≠ GradViT**: the code summed SQUARED boundary differences; GradViT Eq. 8 sums the l2 norm per boundary (α₁ 1e-4) | `src/attack/priors.py:11-33`; GradViT §3.4.1 / §4.3 (prep Phase A V1) | every image run with the prior | **fixed 2026-12-10** (owner: GradViT form): `patch_prior_form: gradvit` (default; `squared` = pre-fix, pinned in golden). Weight unchanged at 1e-5 (X08 sweeps ×0.1–×10, i.e. up to GradViT's 1e-4). Test TA-B53 |
 | B50 | M | the attack never logged λ(t), w_m, C_m or CLIP sim per step; per-term losses raw only, GAN-free path only, every 100 its | `docs/reviews/review_implementations_REPORT.md` §4.2 | X01, X02, X04, X08 | **fixed 2026-12-10** (prep Phase C F1): `trace_every` (paper presets 50; DEFAULT 0) → `trace_<target>.jsonl`, raw + weighted terms, λ, w_m, C_m, Q_m, CLIP sim, wall; `trace_eval_every` adds LPIPS / PSNR / CLIP-vs-true-image. Changes nothing (TC-F1, smoke A vs B) |
 | B54 | L (legacy, D4) | **legacy defences are adaptive and the repo's CENSOR is not usable on FedCola**: `defense_method` also clips / compresses the *dummy* gradient inside the closure (`src/attack/closure.py`, defence block), i.e. the attacker knows the defence; `defense.orthogonal_gradient` (`defense.py:168`) scores candidates with CrossEntropy on `model(ground_truth)` (not the FedCola pair loss), never uses `epsilon`, and returns the TRUE gradient unchanged when no candidate lowers the loss | read 2026-12-10 (prep Phase C) | none in the plan | **not fixed (D4)**: the paper path uses the new non-adaptive `defence` key (`src/defences/`, F7); the validator refuses both keys together. CENSOR adapted (FedCola loss, always release the best candidate) is in the backlog |
+| B55 | L | **`aggregate.py` V4 check refuses comparisons whose axis changes the victim's gradient by design**: a different model (R0 `model`) or a different victim caption (X11 `pairing: unrelated`) gives a different true gradient, and the check aborts the whole compare table | `scripts/exp/aggregate.py:85-93`; R0 run 2026-12-11 (`REFUSED: rd6 vs d6 … sha256 differs`) | R0 (backlog), X11 | open. Proposed: an opt-in `same_gradient: false` flag on such `compare` entries (skip V4, label the rows). Needed before X11 is aggregated |
 
 ## Implementation reference — Phase 1 (to be designed in the Phase-1 report)
 

@@ -1,8 +1,9 @@
 # X18 — architecture robustness (P4, R1-M1 / R1-M3): X13's five methods on the ResNet victim (patch prior off by B52).
 # Run R0 first (the attacks must work on this victim). MSGI subsets: the ResNet selection from X05 / X06.
+# BACKLOG (owner 2026-12-11): R0 no-go, see docs/reviews/prep_R0_REPORT.md. Do not plan or run.
 id: X18
 name: Architecture robustness (ResNet victim)
-priority: P4
+priority: backlog
 paper: Table "ResNet victim" (replaces the old d12 role)
 answers: [R1-M1, R1-M3]
 targets: {use: eval, n: 10}

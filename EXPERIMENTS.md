@@ -69,7 +69,7 @@ Every cut is an owner decision, recorded in §5.
 ```
 P0  S0 (each machine)                         K1 (closed, Phase A)
      │
-P1  R0 (ResNet sanity) ──► X05 ─┬─► msgi.py select ──► configs/msgi/selected_<model>.yaml
+P1  R0 (done: ResNet → backlog)  X05 ─┬─► msgi.py select ──► configs/msgi/selected_<model>.yaml
      │                   X05R ─┤        X06 ─┘                 │
      │                          └─► X07 (transfer, msgi.py transfer)
     X01 ──► configs/budget/calibrated.yaml (owner) ────────────┤
@@ -77,7 +77,7 @@ P1  R0 (ResNet sanity) ──► X05 ─┬─► msgi.py select ──► confi
 P2  X02 (schedule ablation) ──► owner freezes clip_schedule in cxgia.yaml + ig_cxgia.yaml ──► X04 (analysis of X02 traces)
      │
 P3  X13 ─► X09 ─► X10 ─► X16P ─► X16 ─► X11          (budget: calibrated; msgi: selected)
-P4  X08, X18 (after R0)
+P4  X08   (X18: backlog)
 P5  X17; X14 / X15 / X12 not built (F10 / F11 / F12 need an owner go)
 ```
 
@@ -111,6 +111,8 @@ Steps:
   5. python scripts/exp/aggregate.py --exp R0   (compare rd6 vs d6 per attack; look at the PNGs in results/runs/laptop/<key>/export/)
 Done when: every attack yields a recognisable reconstruction on ResNet-d6, or the failure is diagnosed (ledger row).
 Decision after: owner: go / no-go for ResNet in X05–X07 and X18.
+**Result (2026-12-11): no-go.** The image attack fails on rd6 (the victim's image gradient carries almost no image
+information); the text attack works. Owner: ResNet → backlog. See `docs/reviews/prep_R0_REPORT.md`.
 
 ## X01 — Budget and convergence calibration            Priority: P1   Paper: appendix (budgets, runtimes)   Answers: R1-m8
 Why: old runs used oversized fixed budgets; X01 sets the budget and restarts for every later run and gives runtimes.
@@ -129,27 +131,27 @@ Done when: 15/15 DONE; the proposal and the plot exist.
 Decision after: **owner writes `configs/budget/calibrated.yaml`** (layout of `full.yaml`; start from the proposal), then
 re-runs `plan.py --dry` on the P2–P5 defs for the real GPU-h table and cuts scope (§0.2).
 
-## X05 — Image MSGI probes            Priority: P1   Paper: Table V (d6), Table VI (ResNet)   Answers: R1-M1
+## X05 — Image MSGI probes            Priority: P1   Paper: Table V (d6); Table VI (ResNet) in the backlog   Answers: R1-M1
 Why: replace the visual-inspection subset choice with an automated proxy-LPIPS rule.
-Needs: R0 (for the ResNet half).
-Cells: d6 × 4 candidates + ResNet-d6 × 5 candidates (`configs/msgi/candidates_*.yaml`) × 3 datasets × 5 proxy ids,
-`attack=msgi`, 1 000 / 1 000 steps, 1 restart → 135 jobs.
-Est. cost: ≈ 15 GPU-h laptop. Suggested machine: cyberserver1.
+Needs: nothing. (The ResNet half is in the backlog after R0; its lines are commented out in the def.)
+Cells: d6 × 4 candidates (`configs/msgi/candidates_fedcola_d6.yaml`) × 3 datasets × 5 proxy ids,
+`attack=msgi`, 1 000 / 1 000 steps, 1 restart → 60 jobs.
+Est. cost: ≈ 7 GPU-h laptop. Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X05
   2. (laptop)  python scripts/exp/run_local.py --exp X05 --machine laptop --parallel 2
      (Slurm)   python scripts/exp/make_slurm.py --exp X05 --machine cyberserver1 && sbatch slurm/X05_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X05 --machine <machine>
   4. export → scp → import, or collect.py
-  5. after X06: python scripts/exp/msgi.py select --model fedcola_d6 --img-exp X05 --txt-exp X06   (and --model resnet18_full_d6)
-Done when: `configs/msgi/selected_<model>.yaml` exists for both victims (commit it with the ranking JSON).
+  5. after X06: python scripts/exp/msgi.py select --model fedcola_d6 --img-exp X05 --txt-exp X06
+Done when: `configs/msgi/selected_fedcola_d6.yaml` exists (commit it with the ranking JSON).
 Decision after: none by default (the rule picks); the owner may override with a reason in the selection file.
 
 ## X05R — Image MSGI converged reference            Priority: P1   Paper: Table V / VI footnote   Answers: R1-M1
 Why: shows the short probe ranks subsets like a converged run (rank correlation).
-Needs: R0.
-Cells: X05's candidates × COCO × 2 proxy ids at the paper's MSGI budget (5 000 / 1 000) → 18 jobs.
-Est. cost: ≈ 9 GPU-h laptop. Suggested machine: cyberserver1.
+Needs: nothing.
+Cells: X05's d6 candidates × COCO × 2 proxy ids at the paper's MSGI budget (5 000 / 1 000) → 8 jobs.
+Est. cost: ≈ 4 GPU-h laptop. Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X05R
   2. (laptop)  python scripts/exp/run_local.py --exp X05R --machine laptop --parallel 2
@@ -157,14 +159,14 @@ Steps:
   3. python scripts/exp/status.py --exp X05R --machine <machine>
   4. export → scp → import, or collect.py
   5. read by msgi.py transfer (X07)
-Done when: 18/18 DONE.
+Done when: 8/8 DONE.
 Decision after: none.
 
 ## X06 — Text MSGI            Priority: P1   Paper: Table VII   Answers: R1-M1
 Why: which text gradients recover the caption fastest.
-Needs: R0 (ResNet half).
-Cells: 4 text candidates × {d6, ResNet-d6} × {COCO, Flickr} × 5 proxy ids, probes as X05 → 80 jobs (10 shared with X05).
-Est. cost: ≈ 8 GPU-h laptop. Suggested machine: cyberserver1.
+Needs: nothing. (The ResNet half is in the backlog.)
+Cells: 4 text candidates × d6 × {COCO, Flickr} × 5 proxy ids, probes as X05 → 40 jobs (10 shared with X05).
+Est. cost: ≈ 4 GPU-h laptop. Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X06
   2. (laptop)  python scripts/exp/run_local.py --exp X06 --machine laptop --parallel 2
@@ -172,7 +174,7 @@ Steps:
   3. python scripts/exp/status.py --exp X06 --machine <machine>
   4. export → scp → import, or collect.py
   5. python scripts/exp/msgi.py select … (see X05 step 5)
-Done when: 80/80 DONE and the selection is written.
+Done when: 40/40 DONE and the selection is written.
 Decision after: as X05.
 
 ## X07 — MSGI transfer            Priority: P1   Paper: new Table "Automated MSGI"   Answers: R1-M1
@@ -325,7 +327,8 @@ Steps:
 Done when: 105/105 DONE.
 Decision after: none.
 
-## X18 — Architecture robustness (ResNet victim)            Priority: P4   Paper: Table "ResNet victim"   Answers: R1-M1, R1-M3
+## X18 — Architecture robustness (ResNet victim)            Priority: BACKLOG   Paper: Table "ResNet victim"   Answers: R1-M1, R1-M3
+**Backlog (owner 2026-12-11): R0 no-go (`docs/reviews/prep_R0_REPORT.md`). Do not plan or run.**
 Why: the final method and the ranking hold on a differently organised victim.
 Needs: R0 (go), X05 / X06 (ResNet selection), X02.
 Cells: 5 methods × 3 datasets × 10 eval ids on `resnet18_full_d6` (patch prior off, B52) → 150 jobs.
