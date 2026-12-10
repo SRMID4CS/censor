@@ -1,0 +1,26 @@
+# X11 — unrelated-pair study (P3; keeps R2's praised finding, with numbers; R1-M2). The caption comes from id + 5
+# (owner D4); matched = X13 cells (keys shared). caption_id is recorded per run (F9).
+id: X11
+name: Unrelated-pair study
+priority: P3
+paper: Sec V-B (small table)
+answers: [R1-M2]
+targets: {use: eval, n: 10}
+seeds: [0]
+budget: calibrated
+msgi: selected
+fixed:
+  - model=fedcola_d6
+axes:
+  attack:
+    ig:    [attack=ig]
+    cxgia: [attack=cxgia]
+  pairing:
+    matched:   []
+    unrelated: [targets.flat.unrelated_target_offset=5]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+compare:
+  - {axis: pairing, level: unrelated, reference: matched}
+tables: []

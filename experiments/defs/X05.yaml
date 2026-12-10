@@ -1,0 +1,42 @@
+# X05 — image MSGI probes (P1, R1-M1). Candidates per victim from configs/msgi/candidates_<model>.yaml (msgi.py
+# candidates); short probes (attack=msgi, GAN-free, no CLIP; K = 1000 image / 1000 text steps, 1 restart) on the 5
+# proxy ids. Then: python scripts/exp/msgi.py select --model <m> --img-exp X05 --txt-exp X06. Text subset = paper's.
+id: X05
+name: Image MSGI probes
+priority: P1
+paper: Table V (d6) + Table VI (ResNet)
+answers: [R1-M1]
+targets: proxy
+seeds: [0]
+fixed:
+  - attack=msgi
+  - attack.flat.restarts=1
+  - attack.flat.img_max_iterations=1000
+  - attack.flat.txt_max_iterations=1000
+axes:
+  model:
+    d6:  [model=fedcola_d6]
+    rd6: [model=resnet18_full_d6]
+  subset:                                   # ViT d6: the paper's four; ResNet: early / mid / late / all + def
+    emb:        [attack.flat.img_indices=fedcola_img_emb]
+    blocks:     [attack.flat.img_indices=fedcola_img_block]
+    emb_blocks: [attack.flat.img_indices=fedcola_img_block_img_emb]
+    early:      [attack.flat.img_indices=grp:img_embedding.conv1+img_embedding.bn1+img_embedding.layer1]
+    mid:        [attack.flat.img_indices=grp:img_embedding.layer2+img_embedding.layer3]
+    late:       [attack.flat.img_indices=grp:img_embedding.layer4+img_embedding.projection]
+    all_img:    [attack.flat.img_indices=fedcola_img_emb]
+    def:        [attack.flat.img_indices=def]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+exclude:                                    # each victim runs only its own candidates (msgi.py candidates)
+  - {model: d6, subset: early}
+  - {model: d6, subset: mid}
+  - {model: d6, subset: late}
+  - {model: d6, subset: all_img}
+  - {model: rd6, subset: emb}
+  - {model: rd6, subset: blocks}
+  - {model: rd6, subset: emb_blocks}
+compare: []
+tables: []

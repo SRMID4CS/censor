@@ -1,5 +1,5 @@
 """T9: the paper-facing presets (attack=ig|ig_mmgia|gifd|gifd_mmgia|cwf|cwsf|cxgia|msgi) express what the paper and
-USAGE.md §1 say, and compared methods share targets and components (EXPERIMENTS.md §5).
+USAGE.md §1 say, and compared methods share targets and components (docs/EXPERIMENTS_v1.md §5).
 
 Values the paper states are checked against it (docs/main.tex line numbers in the asserts); values it does not state are
 inherited from the committed floors and only checked for consistency across methods.
@@ -88,7 +88,7 @@ SHARED = ("restarts", "cost_fn", "total_variation", "patch_prior", "num_images",
 
 @pytest.mark.parametrize("model", MODELS)
 def test_t9_compared_methods_share_components_and_victim(model):
-    """EXPERIMENTS.md §5: victim, --pretrained, seq_len, matching objective, TV / patch weights, restarts identical."""
+    """docs/EXPERIMENTS_v1.md §5: victim, --pretrained, seq_len, matching objective, TV / patch weights, restarts identical."""
     rows, argvs = {}, set()
     for a in ATTACKS:
         _, flat, argv = _flat(a, "coco_mm", model)

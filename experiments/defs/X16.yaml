@@ -1,0 +1,35 @@
+# X16 — defence analysis (P3, R2-W3; owner D6 + 2026-12-10: easy defences only, CENSOR in the backlog). Non-adaptive:
+# only the observed gradient changes (src/defences/). dp_gauss: clip to C (configs/defence/dp_clip.yaml), noise
+# std z * C; topk: keep p % per layer. Strengths from X16P. none = X13 cells (keys shared for the first 10 targets).
+id: X16
+name: Defence analysis
+priority: P3
+paper: new Table + Fig "LPIPS vs strength"
+answers: [R2-W3, R2-W2]
+targets: {use: eval, n: 10}
+seeds: [0]
+budget: calibrated
+msgi: selected
+fixed:
+  - model=fedcola_d6
+axes:
+  attack:
+    ig:    [attack=ig]
+    gifd:  [attack=gifd]
+    cxgia: [attack=cxgia]
+  defence:
+    none:     []
+    dp_1e-5:  [attack.flat.defence=dp_gauss, attack.flat.defence_strength=1.0e-5]
+    dp_1e-4:  [attack.flat.defence=dp_gauss, attack.flat.defence_strength=1.0e-4]
+    dp_1e-3:  [attack.flat.defence=dp_gauss, attack.flat.defence_strength=1.0e-3]
+    topk_10:  [attack.flat.defence=topk, attack.flat.defence_strength=10]
+    topk_1:   [attack.flat.defence=topk, attack.flat.defence_strength=1]
+    topk_0.1: [attack.flat.defence=topk, attack.flat.defence_strength=0.1]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+compare:
+  - {axis: attack, level: cxgia, reference: gifd}
+  - {axis: attack, level: cxgia, reference: ig}
+tables: []

@@ -1,6 +1,6 @@
 # targets = cifar100_mm — multimodal client, CIFAR-100 images + caption template ("a photo of a <class>").
 # Attacked ids: target_id + i * target_id_increment, i < num_exp  ->  10, 11, ..., 19.
-#   OWNER: EXPERIMENTS.md says validation indices 10, 20, ..., 100 for every dataset; the committed CIFAR floors use
+#   OWNER (resolved: D4, configs/eval_targets.yaml; experiment defs set the ids per job): EXPERIMENTS v1 said indices 10, 20, ..., 100 for every dataset; the committed CIFAR floors use
 #   increment 1. Kept as committed (values from configs_joint_*fedcola_cifar100_mm_img_txt.yml).
 name: cifar100_mm
 flat:

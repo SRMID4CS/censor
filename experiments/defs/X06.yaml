@@ -1,0 +1,28 @@
+# X06 — text MSGI (P1, R1-M1 / Table VII): which text gradients recover the caption fastest. Ranked by text steps to a
+# perfect caption (never = the text budget + 1) by msgi.py select. Probes as X05 (1000 / 1000 steps, 1 restart).
+id: X06
+name: Text MSGI
+priority: P1
+paper: Table VII
+answers: [R1-M1]
+targets: proxy
+seeds: [0]
+fixed:
+  - attack=msgi
+  - attack.flat.restarts=1
+  - attack.flat.img_max_iterations=1000
+  - attack.flat.txt_max_iterations=1000
+axes:
+  model:
+    d6:  [model=fedcola_d6]
+    rd6: [model=resnet18_full_d6]
+  subset:
+    emb:        [attack.flat.txt_indices=fedcola_txt_emb]
+    blocks:     [attack.flat.txt_indices=fedcola_txt_block]
+    emb_blocks: [attack.flat.txt_indices=fedcola_txt_block_txt_emb]
+    def:        [attack.flat.txt_indices=def]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+compare: []
+tables: []

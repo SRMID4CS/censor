@@ -74,7 +74,7 @@ Known not to run today: text-only and GAN-free multimodal runs through `run_mm_r
 |---|---|---|
 | `CLIP_grad_mode` | `full` | The CLIP terms pull the image toward the caption and the caption toward the image in CLIP space (each closure moves its own modality; the other is a fixed target). `image`: image only. `legacy`: the pre-fix constant embeddings (ledger B01). |
 | `attack.clip_lambda_img` | 0.1 | Image-side λ_cross⁽⁰⁾ of every CLIP method: the term weight (`CLIP_fused_loss` / `CLIP_confidence_loss`), also the term's on/off gate (≤ 0 switches CLIP off on both sides). |
-| `attack.clip_lambda_txt` | 0.01 | Text-side λ_cross⁽⁰⁾ (flat `CLIP_lambda_txt`); `same` = use the image-side value (pre-B37 behaviour). A larger text-side λ makes image and caption co-adapt (ledger B37; tuning record EXPERIMENTS.md §3.0). |
+| `attack.clip_lambda_txt` | 0.01 | Text-side λ_cross⁽⁰⁾ (flat `CLIP_lambda_txt`); `same` = use the image-side value (pre-B37 behaviour). A larger text-side λ makes image and caption co-adapt (ledger B37; tuning record docs/EXPERIMENTS_v1.md §3.0). |
 | `CLIP_text_tau` | `auto` | Temperature of the text-side surrogate; `auto` = 1/√(victim embedding dim). |
 | `joint_shared_recon` | true | One reconstruction per modality, each owned by its own optimiser (B04/B05). |
 | `set_seed` | 0 | The same seeded victim for every method (B32). |

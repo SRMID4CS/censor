@@ -1,0 +1,33 @@
+# X02 — CWSF schedule ablation (P2, R1-M3): is confidence scheduling better than simpler schedules (and the owner's
+# warm-up idea)? PICKS THE FINAL CXGIA: the owner freezes the winner as clip_schedule in configs/attack/cxgia.yaml (and
+# ig_cxgia.yaml). The true-image trace (every 250 steps, all paper runs) feeds X04. none = GIFD (key shared with X13).
+id: X02
+name: CWSF schedule ablation
+priority: P2
+paper: Table XVI (extended)
+answers: [R1-M3]
+targets: {use: eval, n: 10}
+seeds: [0]
+budget: calibrated
+msgi: selected
+fixed:
+  - model=fedcola_d6
+axes:
+  schedule:
+    none:        [attack=gifd]
+    constant:    [attack=cxgia, attack.flat.clip_schedule=constant]
+    cosine_t:    [attack=cxgia, attack.flat.clip_schedule=cosine_t]
+    exp_conf:    [attack=cxgia, attack.flat.clip_schedule=exp_conf]
+    warmup_conf: [attack=cxgia, attack.flat.clip_schedule=warmup_conf]
+    mmgia:       [attack=gifd_mmgia]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+compare:
+  - {axis: schedule, level: exp_conf, reference: none}
+  - {axis: schedule, level: constant, reference: exp_conf}
+  - {axis: schedule, level: cosine_t, reference: exp_conf}
+  - {axis: schedule, level: warmup_conf, reference: exp_conf}
+  - {axis: schedule, level: mmgia, reference: exp_conf}
+tables: []

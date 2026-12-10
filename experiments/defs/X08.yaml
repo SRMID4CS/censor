@@ -1,0 +1,43 @@
+# X08 — sensitivity sweep (P4, R1-M7, R1-m7): CXGIA with one weight multiplied (attack.mult.*, F5) at x0.1 ... x10,
+# COCO, 5 targets, calibrated budget with 1 restart (reduced). x1 is one shared cell (same key for every weight).
+# If X02 picks warmup_conf, add the theta_on levels below (multipliers keep theta_on < 1; the validator refuses >= 1).
+id: X08
+name: Sensitivity sweep
+priority: P4
+paper: Fig "sensitivity" + hyperparameter table
+answers: [R1-M7, R1-m7]
+targets: {use: eval, n: 5}
+seeds: [0]
+budget: calibrated
+msgi: selected
+fixed:
+  - model=fedcola_d6
+  - targets=coco_mm
+  - attack=cxgia
+  - attack.flat.restarts=1
+axes:
+  sweep:
+    base:       []
+    clip_0.1:   [attack.mult.clip=0.1]
+    clip_0.3:   [attack.mult.clip=0.3]
+    clip_3:     [attack.mult.clip=3]
+    clip_10:    [attack.mult.clip=10]
+    patch_0.1:  [attack.mult.patch=0.1]
+    patch_0.3:  [attack.mult.patch=0.3]
+    patch_3:    [attack.mult.patch=3]
+    patch_10:   [attack.mult.patch=10]
+    tv_0.1:     [attack.mult.tv=0.1]
+    tv_0.3:     [attack.mult.tv=0.3]
+    tv_3:       [attack.mult.tv=3]
+    tv_10:      [attack.mult.tv=10]
+    alpha_0.1:  [attack.mult.alpha=0.1]
+    alpha_0.3:  [attack.mult.alpha=0.3]
+    alpha_3:    [attack.mult.alpha=3]
+    alpha_10:   [attack.mult.alpha=10]
+    tau_0.1:    [attack.mult.tau=0.1]
+    tau_0.3:    [attack.mult.tau=0.3]
+    tau_3:      [attack.mult.tau=3]
+    tau_10:     [attack.mult.tau=10]
+    # theta_0.5: [attack.mult.theta_on=0.5]     # only if X02 picks warmup_conf
+compare: []
+tables: []

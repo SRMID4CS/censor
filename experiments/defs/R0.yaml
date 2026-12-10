@@ -1,0 +1,27 @@
+# R0 — ResNet victim sanity (backlog, owner 2026-12-10): before any GPU time goes to ResNet runs (X05-X07, X18), check
+# locally that every attack works on resnet18_full_d6. GIFD is known to work well on ResNet, so a weak GIFD there
+# points at our pipeline. d6 runs the same cells as the reference. Short budget (200 steps / GAN layer), 1 restart.
+id: R0
+name: ResNet victim sanity
+priority: P1
+paper: none
+answers: []
+targets: {use: proxy, n: 1}
+seeds: [0]
+fixed:
+  - targets=coco_mm
+  - attack.flat.restarts=1
+  - attack.flat.trace_eval_every=100
+axes:
+  model:
+    d6:  [model=fedcola_d6]
+    rd6: [model=resnet18_full_d6]
+  attack:
+    ig:         [attack=ig, attack.budget.img_max_iterations=2600, attack.budget.txt_max_iterations=2600]
+    ig_mmgia:   [attack=ig_mmgia, attack.budget.img_max_iterations=2600, attack.budget.txt_max_iterations=2600]
+    gifd:       [attack=gifd, attack.flat.dcba.total=2600]
+    gifd_mmgia: [attack=gifd_mmgia, attack.flat.dcba.total=2600]
+    cxgia:      [attack=cxgia, attack.flat.dcba.total=2600]
+compare:
+  - {axis: model, level: rd6, reference: d6}
+tables: []

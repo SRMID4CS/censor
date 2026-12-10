@@ -1,0 +1,30 @@
+# X13 — main comparison (P3, R2-W2, R1-M6, R1-M5): the five methods on every dataset, N_EVAL = 20 targets, final
+# (frozen) cxgia, calibrated budget, MSGI subsets from X05 / X06 for every method (same subsets for all).
+id: X13
+name: Main comparison
+priority: P3
+paper: Table VIII + Fig 1
+answers: [R2-W2, R1-M6, R1-M5]
+targets: eval
+seeds: [0]
+budget: calibrated
+msgi: selected
+fixed:
+  - model=fedcola_d6
+axes:
+  attack:
+    ig:         [attack=ig]
+    ig_mmgia:   [attack=ig_mmgia]
+    gifd:       [attack=gifd]
+    gifd_mmgia: [attack=gifd_mmgia]
+    cxgia:      [attack=cxgia]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+compare:
+  - {axis: attack, level: cxgia, reference: gifd}
+  - {axis: attack, level: cxgia, reference: gifd_mmgia}
+  - {axis: attack, level: ig_mmgia, reference: ig}
+  - {axis: attack, level: gifd_mmgia, reference: gifd}
+tables: [VIII]

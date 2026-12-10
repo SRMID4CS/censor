@@ -65,7 +65,7 @@ In a short CXGIA run (COCO id 10, d6, 1300 steps, both settings; `C_m` traced ev
 - The text matching gradient gains a constant factor k = 1/0.9999 ≈ 1.0001: negligible.
 - Final metrics differ between the two runs (PSNR 9.1 vs 10.7; caption "a man on a bicycle riding on to a train" vs
   "a man on a bicycle investigator tibetan to a bicycle"): within the recorded run-to-run spread of short runs
-  (identical λ 0.1 settings: PSNR 16.9–18.3, text F1 ± 0.1; EXPERIMENTS.md §3.0). A 1e-4 change in the text step
+  (identical λ 0.1 settings: PSNR 16.9–18.3, text F1 ± 0.1; docs/EXPERIMENTS_v1.md §3.0). A 1e-4 change in the text step
   flips a token, and the trajectories then diverge. Not evidence for or against the fix.
 
 So the survey's "shifts CWSF's λ(t)" (Phase 0) is true in kind but not in size. What the fix does matter for:

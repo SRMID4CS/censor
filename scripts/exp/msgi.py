@@ -3,6 +3,9 @@
     python scripts/exp/msgi.py candidates --model fedcola_d6        # -> configs/msgi/candidates_fedcola_d6.yaml
     python scripts/exp/msgi.py select --model fedcola_d6 --img-exp X05 --txt-exp X06 [--registry results/registry.csv]
         # -> results/msgi_selection/fedcola_d6.json (ranking) + configs/msgi/selected_fedcola_d6.yaml
+    python scripts/exp/msgi.py transfer --model fedcola_d6 [--proxy-exp X05 --eval-exp X07 --ref-exp X05R]
+        # -> results/msgi_selection/fedcola_d6_transfer.json (Spearman proxy vs eval / probe vs converged; selected vs
+        #    paper default vs eval-oracle mean LPIPS)
 
 Candidates (src/attack/subsets.py:msgi_candidates): image = the paper's four on a ViT image path, early / mid / late
 stages + all on a ResNet image path; text = the paper's four. The probes (X05 image, X06 text) run them on the PROXY
@@ -15,6 +18,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import math
 import statistics
 import sys
 from pathlib import Path
@@ -107,6 +111,49 @@ def cmd_select(a) -> None:
     print(f"[msgi] selected {pick} -> {out}")
 
 
+def spearman(a, b):
+    """Spearman rank correlation of two equal-length score lists (no ties expected; ties get average ranks)."""
+    def ranks(x):
+        order = sorted(range(len(x)), key=lambda i: x[i])
+        r = [0.0] * len(x)
+        i = 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and x[order[j + 1]] == x[order[i]]:
+                j += 1
+            for k in range(i, j + 1):
+                r[order[k]] = (i + j) / 2
+            i = j + 1
+        return r
+    ra, rb = ranks(a), ranks(b)
+    ma, mb = statistics.fmean(ra), statistics.fmean(rb)
+    num = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
+    den = math.sqrt(sum((x - ma) ** 2 for x in ra) * sum((y - mb) ** 2 for y in rb))
+    return num / den if den else float("nan")
+
+
+def cmd_transfer(a) -> None:
+    """X07: does the proxy choice hold on evaluation targets? Rank correlation proxy (X05) vs eval (X07) and vs the
+    converged reference (X05R); selected vs the paper default vs the eval-oracle best, by mean eval LPIPS."""
+    name = model_name_of(a.model)
+    rows = [r for r in csv.DictReader(open(a.registry, encoding="utf-8")) if r["arch"] == name and r["status"] == "ok"]
+    get = lambda xid: {s: sc for s, sc, _ in rank([r for r in rows if xid in r["xids"].split(";")], "img")}
+    proxy, ev = get(a.proxy_exp), get(a.eval_exp)
+    common_s = sorted(set(proxy) & set(ev))
+    rep = {"model": a.model, "subsets": common_s,
+           "spearman_proxy_vs_eval": spearman([proxy[s] for s in common_s], [ev[s] for s in common_s])}
+    if a.ref_exp:
+        ref = get(a.ref_exp)
+        cs = sorted(set(proxy) & set(ref))
+        rep["spearman_probe_vs_converged"] = spearman([proxy[s] for s in cs], [ref[s] for s in cs])
+    sel = min(proxy, key=proxy.get)
+    rep.update(selected=sel, selected_eval_lpips=ev.get(sel), paper_default=a.default,
+               default_eval_lpips=ev.get(a.default), oracle=min(ev, key=ev.get), oracle_eval_lpips=min(ev.values()))
+    SEL_DIR.mkdir(parents=True, exist_ok=True)
+    (SEL_DIR / f"{a.model}_transfer.json").write_text(json.dumps(rep, indent=1))
+    print(json.dumps(rep, indent=1))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -114,8 +161,12 @@ def main() -> None:
     s = sub.add_parser("select"); s.add_argument("--model", required=True)
     s.add_argument("--img-exp"); s.add_argument("--txt-exp")
     s.add_argument("--registry", default=str(common.RESULTS / "registry.csv"))
+    t = sub.add_parser("transfer"); t.add_argument("--model", required=True)
+    t.add_argument("--proxy-exp", default="X05"); t.add_argument("--eval-exp", default="X07")
+    t.add_argument("--ref-exp", default="X05R"); t.add_argument("--default", default="fedcola_img_block_img_emb")
+    t.add_argument("--registry", default=str(common.RESULTS / "registry.csv"))
     a = ap.parse_args()
-    {"candidates": cmd_candidates, "select": cmd_select}[a.cmd](a)
+    {"candidates": cmd_candidates, "select": cmd_select, "transfer": cmd_transfer}[a.cmd](a)
 
 
 if __name__ == "__main__":

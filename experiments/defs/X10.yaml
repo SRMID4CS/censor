@@ -1,0 +1,32 @@
+# X10 — leave-one-out (P3, R1-M5, R1-M7): CXGIA minus one component. full = X13's cxgia, no_clip = X13's gifd (keys
+# shared, run once). no_msgi uses all parameters on both sides (def).
+id: X10
+name: Leave-one-out
+priority: P3
+paper: new Table "Ablation"
+answers: [R1-M5, R1-M7]
+targets: eval
+seeds: [0]
+budget: calibrated
+msgi: selected
+fixed:
+  - model=fedcola_d6
+axes:
+  ablation:
+    full:     [attack=cxgia]
+    no_clip:  [attack=gifd]
+    no_msgi:  [attack=cxgia, attack.flat.img_indices=def, attack.flat.txt_indices=def]
+    no_cwsf:  [attack=cxgia, attack.flat.clip_schedule=constant]
+    no_tv:    [attack=cxgia, attack.flat.total_variation=0]
+    no_patch: [attack=cxgia, attack.flat.patch_prior=0]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+compare:
+  - {axis: ablation, level: no_clip, reference: full}
+  - {axis: ablation, level: no_msgi, reference: full}
+  - {axis: ablation, level: no_cwsf, reference: full}
+  - {axis: ablation, level: no_tv, reference: full}
+  - {axis: ablation, level: no_patch, reference: full}
+tables: []

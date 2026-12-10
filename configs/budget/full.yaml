@@ -1,0 +1,14 @@
+# budget = full: the paper-scale budget per attack preset (prep_experiments §4.3; D4: IG budget = GIFD budget).
+# A def with `budget: full` appends the overrides of its cell's attack preset (scripts/exp/common.py:budget_overrides);
+# a key the cell sets itself is not overridden. X01 runs this budget and writes configs/budget/calibrated.yaml (same
+# layout), which every later def uses.
+#   GAN path: dcba.total = 13000 -> GIFD's [1000] * 13 (uniform; D2). GAN-free: 13000 image / 13000 text iterations.
+#   restarts 4 (the floors' value). Text stops early at its plateau (B38) in every case.
+ig:         [attack.budget.img_max_iterations=13000, attack.budget.txt_max_iterations=13000, attack.flat.restarts=4]
+ig_mmgia:   [attack.budget.img_max_iterations=13000, attack.budget.txt_max_iterations=13000, attack.flat.restarts=4]
+ig_cxgia:   [attack.budget.img_max_iterations=13000, attack.budget.txt_max_iterations=13000, attack.flat.restarts=4]
+gifd:       [attack.flat.dcba.total=13000, attack.flat.restarts=4]
+gifd_mmgia: [attack.flat.dcba.total=13000, attack.flat.restarts=4]
+cwf:        [attack.flat.dcba.total=13000, attack.flat.restarts=4]
+cwsf:       [attack.flat.dcba.total=13000, attack.flat.restarts=4]
+cxgia:      [attack.flat.dcba.total=13000, attack.flat.restarts=4]

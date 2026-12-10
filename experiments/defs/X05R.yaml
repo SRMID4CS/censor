@@ -1,0 +1,36 @@
+# X05R — converged reference for the MSGI probes (P1, R1-M1): the same candidates at the paper's MSGI budget (5000 image
+# / 1000 text, attack=msgi) on 2 proxy ids, COCO only. msgi.py transfer reports the rank correlation probe vs converged.
+id: X05R
+name: Image MSGI converged reference
+priority: P1
+paper: "Table V / VI (footnote: probe vs converged rank correlation)"
+answers: [R1-M1]
+targets: {use: proxy, n: 2}
+seeds: [0]
+fixed:
+  - attack=msgi
+  - attack.flat.restarts=1
+  - targets=coco_mm
+axes:
+  model:
+    d6:  [model=fedcola_d6]
+    rd6: [model=resnet18_full_d6]
+  subset:
+    emb:        [attack.flat.img_indices=fedcola_img_emb]
+    blocks:     [attack.flat.img_indices=fedcola_img_block]
+    emb_blocks: [attack.flat.img_indices=fedcola_img_block_img_emb]
+    early:      [attack.flat.img_indices=grp:img_embedding.conv1+img_embedding.bn1+img_embedding.layer1]
+    mid:        [attack.flat.img_indices=grp:img_embedding.layer2+img_embedding.layer3]
+    late:       [attack.flat.img_indices=grp:img_embedding.layer4+img_embedding.projection]
+    all_img:    [attack.flat.img_indices=fedcola_img_emb]
+    def:        [attack.flat.img_indices=def]
+exclude:
+  - {model: d6, subset: early}
+  - {model: d6, subset: mid}
+  - {model: d6, subset: late}
+  - {model: d6, subset: all_img}
+  - {model: rd6, subset: emb}
+  - {model: rd6, subset: blocks}
+  - {model: rd6, subset: emb_blocks}
+compare: []
+tables: []

@@ -1,0 +1,6 @@
+# Evaluation target ids (prep_experiments §4.1, owner 2026-12-10: N_EVAL = 20; D4: the same id rule on every dataset).
+# 10, 20, ..., 200. Experiment defs use them with `targets: eval` or `targets: {use: eval, n: 10}` (the first 10).
+# Proxy ids for MSGI probes / defence calibration are in configs/proxy_targets.yaml (disjoint).
+first: 10
+increment: 10
+n: 20

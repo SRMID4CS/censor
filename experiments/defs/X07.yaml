@@ -1,0 +1,29 @@
+# X07 — MSGI transfer (P1, R1-M1): does the subset chosen on proxy ids hold on evaluation targets? Every d6 image
+# candidate on 10 evaluation ids per dataset, probe budget as X05. msgi.py transfer: selected vs paper default vs the
+# eval-oracle best, and the proxy-vs-eval rank correlation.
+id: X07
+name: MSGI transfer
+priority: P1
+paper: new Table "Automated MSGI"
+answers: [R1-M1]
+targets: {use: eval, n: 10}
+seeds: [0]
+fixed:
+  - model=fedcola_d6
+  - attack=msgi
+  - attack.flat.restarts=1
+  - attack.flat.img_max_iterations=1000
+  - attack.flat.txt_max_iterations=1000
+axes:
+  subset:
+    emb:        [attack.flat.img_indices=fedcola_img_emb]
+    blocks:     [attack.flat.img_indices=fedcola_img_block]
+    emb_blocks: [attack.flat.img_indices=fedcola_img_block_img_emb]
+    def:        [attack.flat.img_indices=def]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+compare:
+  - {axis: subset, level: def, reference: emb_blocks}
+tables: []

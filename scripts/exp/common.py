@@ -48,21 +48,68 @@ def load_def(xid: str) -> dict[str, Any]:
 
 
 PROXY_TARGETS = REPO / "configs" / "proxy_targets.yaml"
+TARGET_SETS = {"proxy": PROXY_TARGETS, "eval": REPO / "configs" / "eval_targets.yaml"}
+BUDGETS = REPO / "configs" / "budget"
+MSGI_DIR = REPO / "configs" / "msgi"
 
 
 def target_ids(spec: dict[str, Any] | str) -> list[int]:
-    """The id rule (D4): first, first + increment, ... (n ids); or an explicit list `ids`; or `proxy` = the MSGI /
-    defence-calibration ids of configs/proxy_targets.yaml (disjoint from every evaluation id)."""
-    if spec == "proxy":
-        spec = yaml.safe_load(PROXY_TARGETS.read_text(encoding="utf-8"))
+    """The id rule (D4): first, first + increment, ... (n ids); or an explicit list `ids`; or a named set:
+    `proxy` (configs/proxy_targets.yaml: MSGI probes / defence calibration) or `eval` (configs/eval_targets.yaml:
+    N_EVAL evaluation ids), optionally as {use: <set>, n: <fewer>} to take the first n of the set."""
+    if isinstance(spec, str):
+        spec = {"use": spec}
+    if "use" in spec:
+        base = yaml.safe_load(TARGET_SETS[spec["use"]].read_text(encoding="utf-8"))
+        if "n" in spec and int(spec["n"]) > int(base["n"]):
+            raise ValueError(f"targets: n={spec['n']} > the {spec['use']} set's {base['n']}")
+        spec = {**base, **{k: v for k, v in spec.items() if k != "use"}}
     if "ids" in spec:
         return [int(i) for i in spec["ids"]]
     return [int(spec["first"]) + k * int(spec["increment"]) for k in range(int(spec["n"]))]
 
 
+def _last(overrides: list[str], key: str) -> str | None:
+    vals = [o.split("=", 1)[1] for o in overrides if o.split("=", 1)[0] == key]
+    return vals[-1] if vals else None
+
+
+def budget_overrides(name: str, overrides: list[str]) -> list[str]:
+    """`budget: <name>` -> configs/budget/<name>.yaml[<attack preset>], minus keys the cell already sets (a level may
+    override the budget, e.g. X08's reduced budget). `calibrated` exists only after X01."""
+    path = BUDGETS / f"{name}.yaml"
+    if not path.is_file():
+        raise FileNotFoundError(f"budget {name!r}: {path} does not exist" + (
+            " yet; it is written after X01 (EXPERIMENTS.md, X01 'Decision after')" if name == "calibrated" else ""))
+    table = yaml.safe_load(path.read_text(encoding="utf-8"))
+    attack = _last(overrides, "attack")
+    if attack not in table:
+        raise KeyError(f"budget {name!r} has no entry for attack={attack!r} ({path})")
+    have = {o.split("=", 1)[0].lstrip("+") for o in overrides}
+    return [o for o in (table[attack] or []) if o.split("=", 1)[0].lstrip("+") not in have]
+
+
+def msgi_overrides(mode: str | None, overrides: list[str]) -> list[str]:
+    """`msgi: selected` -> +msgi=selected_<model> (configs/msgi/selected_<model>.yaml, written by msgi.py select
+    after X05 / X06); `msgi: paper` or absent -> the presets' paper subsets."""
+    if mode in (None, "paper"):
+        return []
+    if mode != "selected":
+        raise ValueError(f"msgi: {mode!r} must be 'paper' or 'selected'")
+    keys = {o.split("=", 1)[0] for o in overrides}
+    if {"attack.flat.img_indices", "attack.flat.txt_indices"} <= keys:
+        return []                                         # the cell sets both subsets itself (e.g. X10 -MSGI)
+    model = _last(overrides, "model") or "fedcola_d6"
+    if not (MSGI_DIR / f"selected_{model}.yaml").is_file():
+        raise FileNotFoundError(f"msgi: selected needs {MSGI_DIR / ('selected_' + model + '.yaml')}: run X05 / X06, "
+                                f"then scripts/exp/msgi.py select --model {model}")
+    return [f"+msgi=selected_{model}"]
+
+
 def expand(d: dict[str, Any]) -> list[dict[str, Any]]:
     """Cartesian product of the axes x targets x seeds. Each axis maps level -> list of Hydra overrides.
-    `exclude`: list of partial cells ({axis: level}) to drop."""
+    `exclude`: list of partial cells ({axis: level}) to drop. `budget: <name>` appends the per-attack budget of
+    configs/budget/<name>.yaml; `msgi: selected` appends the X05 / X06 subset choice per victim."""
     axes = d.get("axes", {})
     names = list(axes)
     excl = d.get("exclude", []) or []
@@ -74,6 +121,9 @@ def expand(d: dict[str, Any]) -> list[dict[str, Any]]:
         ov = list(d.get("fixed", []) or [])
         for a, lv in cell.items():
             ov += list(axes[a][lv] or [])
+        if d.get("budget"):
+            ov += budget_overrides(d["budget"], ov)
+        ov += msgi_overrides(d.get("msgi"), ov)
         for tid in target_ids(d["targets"]):
             for seed in d.get("seeds", [0]):
                 jobs.append({"xid": d["id"], "cell": cell, "target_id": tid, "seed": int(seed),

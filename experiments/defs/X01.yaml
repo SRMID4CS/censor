@@ -1,0 +1,29 @@
+# X01 — budget + convergence calibration (P1). Every attack at the full budget (configs/budget/full.yaml: 13000 steps,
+# 4 restarts). Output: scripts/exp/convergence.py --exp X01 -> the step where
+# each attack's LPIPS stops improving, best-of-4 vs single restart, per-step time -> configs/budget/calibrated.yaml
+# (owner) + convergence plot. Proxy ids (not evaluation ids): the budget is chosen without looking at eval targets.
+# PROPOSED (owner to confirm): 1 proxy target per dataset (15 jobs); the spec's 2 targets = set n: 2 (30 jobs).
+id: X01
+name: Budget and convergence calibration
+priority: P1
+paper: "appendix (budgets, runtimes R1-m8, complexity table)"
+answers: [R1-m8]
+targets: {use: proxy, n: 1}
+seeds: [0]
+budget: full
+fixed:
+  - model=fedcola_d6
+axes:
+  attack:
+    ig:         [attack=ig]
+    ig_mmgia:   [attack=ig_mmgia]
+    gifd:       [attack=gifd]
+    gifd_mmgia: [attack=gifd_mmgia]
+    cxgia:      [attack=cxgia]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+compare:
+  - {axis: attack, level: cxgia, reference: gifd}
+tables: []

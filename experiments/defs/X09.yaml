@@ -1,0 +1,27 @@
+# X09 — leakage-channel factorial (P3, R1-M2, R2-W1): the cells beyond X13. Prior-only cells get NO image-gradient
+# information (owner 2026-12-10, Phase C report §3): matching weight 0, constant lambda (CWSF's C_img comes from the
+# gradient), 1 restart (restart choice ranks by gradient matching). ig_cxgia must carry cxgia's final clip_schedule.
+id: X09
+name: Leakage-channel factorial
+priority: P3
+paper: Table VIII extended (or a compact Delta table)
+answers: [R1-M2, R2-W1]
+targets: eval
+seeds: [0]
+budget: calibrated
+msgi: selected
+fixed:
+  - model=fedcola_d6
+axes:
+  cell:
+    ig_clip:        [attack=ig_cxgia]
+    gan_prior:      [attack=gifd, attack.flat.img_match_weight=0.0, attack.flat.restarts=1]
+    gan_clip_prior: [attack=cxgia, attack.flat.img_match_weight=0.0, attack.flat.clip_schedule=constant,
+                     attack.flat.restarts=1]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+compare:
+  - {axis: cell, level: gan_clip_prior, reference: gan_prior}
+tables: []

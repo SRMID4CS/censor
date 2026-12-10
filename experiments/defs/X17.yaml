@@ -1,0 +1,25 @@
+# X17 — depth (d12) (P5, secondary): keeps Tables IX-XI ("depth as implicit defence") if time allows. MSGI is not
+# calibrated on d12, so the paper subsets are used (msgi: paper).
+id: X17
+name: Depth (d12)
+priority: P5
+paper: Tables IX-XI
+answers: []
+targets: {use: eval, n: 10}
+seeds: [0]
+budget: calibrated
+msgi: paper
+fixed:
+  - model=fedcola_d12
+axes:
+  attack:
+    gifd:     [attack=gifd]
+    ig_mmgia: [attack=ig_mmgia]
+    cxgia:    [attack=cxgia]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+compare:
+  - {axis: attack, level: cxgia, reference: gifd}
+tables: []
