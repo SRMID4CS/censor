@@ -153,8 +153,16 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   - Hardware: mixing GPU types is fine (V8 closed); record the GPU type per run.
   - N_EVAL = 20 per dataset. CENSOR is required in X16 (new module, D4). Primary cluster CYBERSERVER1; AWS secondary.
 
+- prep_experiments Phase B (run infrastructure) built 2026-12-10: `docs/reviews/prep_phaseB_REPORT.md`. Envs
+  (`env/`, `scripts/setup/setup_env.sh`), offline assets (`fetch_assets.sh`, `env.sh`), data + checksums
+  (`fetch_data.sh`; B49 fixed: CIFAR root = `CENSOR_DATA_ROOT`), machine profiles (`configs/machines.yaml`,
+  CYBERSERVER1 primary), experiment defs → manifests → runners → `result.json` → sync → registry → aggregate →
+  Table VIII (`scripts/exp/`). S0 done on the laptop (15/15); CYBERSERVER1 half waits for the profile values + one
+  owner run (report §3–4).
+
 ### Next tasks (ordered)
-1. prep_experiments Phase B (run infrastructure), then C (features), D (runbook).
+1. Owner: fill the CYBERSERVER1 profile, run S0 there (Phase B report §3). Then prep_experiments Phase C (features),
+   D (runbook).
 2. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
@@ -166,6 +174,11 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
 - OWNER check: CYBERSERVER1 compute nodes have internet (assumed; `fetch_assets.sh` still makes runs offline-safe).
 
 ### Commands that work now
+- Experiments (prep Phase B): `python scripts/exp/plan.py --exp S0` → `run_local.py --exp S0 --machine laptop
+  --parallel 2` (or `make_slurm.py … && sbatch slurm/<XID>_<machine>.sbatch`) → `status.py --exp S0 --machine
+  laptop` → `bash scripts/exp/sync_back.sh laptop --exp S0` → `aggregate.py --exp S0` → `tables.py --table VIII
+  --exp S0`. Setup per machine: `scripts/setup/{setup_env,fetch_assets,fetch_data}.sh`; before a manual run:
+  `export CENSOR_ASSETS=…; source scripts/setup/env.sh`.
 - `python -m pytest tests -q` → 438 passed, 16 skipped (prep Phase A `tests/attack/test_phase_a.py`; the 2 new skips are `invert_biggan`, changed on purpose for B46; T1 DCBA, T2 adapter equality, T3/T4 resolvers +
   gates, T5 adapter/validate, T6 run records, T7 reconstructor split — the 14 skips are the methods Phase 2 changes on
   purpose, T8 floors, T9 paper presets, golden tooling, B01 `tests/attack/test_clip_grad.py`, B11/B10 `tests/attack/test_reachable.py`, B12 `tests/attack/test_image_norm.py`, B38 `tests/attack/test_early_stop.py`, B14 / B16 `tests/pipeline/test_save_to_table.py` / `test_text_metrics.py`, B40 `tests/attack/test_text_convergence.py`).

@@ -1,0 +1,188 @@
+"""Run ONE job (or a packed group of jobs) by run key, with claiming and a result record (prep_experiments B5, B6).
+
+    python scripts/exp/run_one.py --machine laptop --key 0fbd7c39248de7e1
+    python scripts/exp/run_one.py --machine cyberserver1 --keys-file slurm/S0_cyberserver1.keys --task 3 --pack 2
+
+Per key, in $CENSOR_OUTPUT_ROOT/runs/<key>/:
+  DONE / FAILED (json)  -> skipped unless --force;  RUNNING younger than the machine's wall limit -> skipped
+  job.json              the manifest row, machine, commit, env lock hash
+  run.log               scripts/run_attack.py output
+  out/<run dir>/        the attack's own run folder (main.log, tables, PNGs, runtime_report.json, ...)
+  export/               the small files synced back: result.json (< 10 kB), gt / final / es PNGs
+Refuses a dirty working tree (tracked files) unless --allow-dirty: every result must name the code that made it.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import glob
+import hashlib
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import common  # noqa: E402
+
+
+def env_lock(prof: dict) -> str:
+    """sha256[:16] of `pip freeze`; the freeze itself goes to <output_root>/env_lock/<hash>.txt (synced back)."""
+    txt = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True).stdout
+    h = hashlib.sha256(txt.encode()).hexdigest()[:16]
+    d = Path(os.path.expanduser(str(prof["output_root"]))) / "env_lock"
+    d.mkdir(parents=True, exist_ok=True)
+    if not (d / f"{h}.txt").exists():
+        (d / f"{h}.txt").write_text(txt)
+    return h
+
+
+def _last_row(path: str) -> dict:
+    rows = list(csv.DictReader(open(path, encoding="utf-8")))
+    return rows[-1] if rows else {}
+
+
+def _f(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, git: dict, wall: float) -> dict:
+    """result.json from the attack's own records (no change to the attack loop)."""
+    rr_files = glob.glob(str(run_dir / "out" / "*" / "runtime_report.json"))
+    if len(rr_files) != 1:
+        raise RuntimeError(f"expected one attack run folder under {run_dir / 'out'}, found {len(rr_files)}")
+    adir = Path(rr_files[0]).parent
+    rr = json.loads(Path(rr_files[0]).read_text())
+    ts = json.loads((adir / "target_selection.json").read_text())
+    tg = (ts.get("true_gradients") or [{}])[0]
+    tid = job["target_id"]
+    ep = adir / "epoch_0"
+    met = _last_row(str(ep / "table_Metrics.csv"))
+    layers = sorted({int(k.split("_")[2]) for k in met if k.startswith("Best_first_") and k.endswith("_psnr")})
+    if layers:                                               # GAN path: the final layer's best-so-far row
+        pre, es_pre, png = f"Best_first_{layers[-1]}_layer_", "es_converged_", ep / f"Best_first_{layers[-1]}_layer" / f"{tid}_gen.png"
+    else:                                                    # GAN-free joint path
+        pre, es_pre, png = "joint_", "joint_es_converged_", ep / "joint" / f"{tid}_gen.png"
+    pick = lambda p: {"lpips_vgg": _f(met.get(p + "lpips(vgg)")), "lpips_alex": _f(met.get(p + "lpips(alex)")),
+                      "psnr": _f(met.get(p + "psnr")), "ssim": _f(met.get(p + "ssim")), "mse": _f(met.get(p + "mse_i"))}
+    txt_path = ep / "table_Metrics_Text.csv"
+    txt = _last_row(str(txt_path)) if txt_path.exists() else {}
+    es_path = ep / f"early_stop_{tid}.json"
+    es = json.loads(es_path.read_text()) if es_path.exists() else {}
+    exp = run_dir / "export"
+    exp.mkdir(exist_ok=True)
+    files = {}
+    for name, src in (("gt", ep / f"{tid}_gt.png"), ("final", png),
+                      ("es", ep / ("joint_es_converged" if not layers else "es_converged") / f"{tid}_gen.png")):
+        if src.exists():
+            shutil.copyfile(src, exp / f"{name}.png"); files[name] = f"export/{name}.png"
+    return {
+        "schema": 1, "run_key": job["run_key"], "xids": job.get("xids", [job["xid"]]), "cell": job["cell"],
+        "target_id": tid, "seed": job["seed"], "code_version": job.get("code_version"),
+        "commit": git["commit"], "dirty": git["dirty"], "machine": prof["name"], "host": socket.gethostname(),
+        "gpu": rr.get("environment", {}).get("device_name"), "torch": rr.get("environment", {}).get("torch"),
+        "env_lock": lock, "status": rr.get("status"),
+        "config": {"arch": job.get("model_name"), "pretrained": job.get("pretrained"),
+                   "dataset": flat.get("dataset"), "attack": job["cell"].get("attack"), "optim": flat.get("optim"),
+                   "img_steps": (sum(flat["steps"]) if flat.get("img_recon_method") == "GAN_based" and flat.get("steps")
+                                 else flat.get("img_max_iterations")),
+                   "txt_steps": flat.get("txt_max_iterations"), "clip_schedule": flat.get("CLIP_confidence_schedule"),
+                   "clip_terms": {k: flat.get(k) for k in ("CLIP_loss", "CLIP_fused_loss", "CLIP_confidence_loss")},
+                   "clip_lambda_txt": flat.get("CLIP_lambda_txt"), "defense": flat.get("defense_method"),
+                   "defense_setting": flat.get("defense_setting"), "img_indices": flat.get("img_indices"),
+                   "txt_indices": flat.get("txt_indices"), "num_images": flat.get("num_images"),
+                   "restarts": flat.get("restarts"), "patch_prior": flat.get("patch_prior"),
+                   "patch_prior_form": flat.get("patch_prior_form"), "set_seed": flat.get("set_seed")},
+        "true_gradient": {"sha256": tg.get("sha256"), "norm": tg.get("norm")},
+        "metrics": pick(pre), "metrics_es": pick(es_pre),
+        "text": {k: txt.get(k) for k in ("bleu", "rouge1", "rougeL", "perfect_match", "length_iter", "perf_iter",
+                                          "inferred_length", "true_length")},
+        "stops": [{side: {k: r.get(side, {}).get(k) for k in ("steps_run", "conv_step", "stop_step", "stop_reason")}
+                   for side in ("img", "txt")} for r in es.get("restarts", [])],
+        "wall_seconds": round(wall, 1), "attack_wall_seconds": rr.get("wall_seconds"),
+        "peak_mem_gb": round((rr.get("cuda_max_memory_allocated_bytes") or 0) / 2**30, 3),
+        "files": files, "attack_run_dir": str(adir.relative_to(run_dir)),
+    }
+
+
+def run_key_job(key: str, prof: dict, a: argparse.Namespace, git: dict, lock: str) -> str:
+    job = common.find_job(key)
+    run_dir = common.runs_root(prof) / key
+    run_dir.mkdir(parents=True, exist_ok=True)
+    st = common.state(run_dir, float(prof["max_wall_hours"]))
+    if st in ("done", "running") and not a.force:
+        print(f"[run_one] {key} {st}: skipped"); return st
+    if st == "failed" and not (a.force or a.retry_failed):
+        print(f"[run_one] {key} failed before: skipped (--retry-failed)"); return st
+    for m in ("DONE", "FAILED"):
+        if (run_dir / m).exists():
+            (run_dir / m).unlink()
+    if (run_dir / "out").exists():                      # a previous partial attempt of THIS key (small, own folder)
+        shutil.move(str(run_dir / "out"), str(run_dir / f"out.prev.{int(time.time())}"))
+    common.write_marker(run_dir, "RUNNING", machine=prof["name"], pid=os.getpid())
+    flat, argv, variant = common.resolve(job["overrides"])
+    if common.run_key(flat, argv, variant) != key:
+        raise RuntimeError(f"{key}: the resolved config no longer gives this key (code or presets changed since "
+                           f"plan.py; re-plan, or bump CODE_VERSION if the numbers change)")
+    job["model_name"] = argv[argv.index("--model_name") + 1] if "--model_name" in argv else None
+    job["pretrained"] = "--pretrained" in argv
+    (run_dir / "job.json").write_text(json.dumps({**job, "machine": prof["name"], "git": git, "env_lock": lock},
+                                                 indent=1, default=str))
+    env = common.machine_env(prof)
+    env["CENSOR_OUTPUT_ROOT"] = str(run_dir / "out")
+    cmd = [sys.executable, "scripts/run_attack.py", f"paths={prof['paths_preset']}", *job["overrides"]]
+    t0 = time.time()
+    with open(run_dir / "run.log", "w") as log:
+        log.write(" ".join(cmd) + "\n"); log.flush()
+        rc = subprocess.run(cmd, cwd=common.REPO, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
+    wall = time.time() - t0
+    try:
+        if rc != 0:
+            raise RuntimeError(f"run_attack.py exit {rc} (see {run_dir / 'run.log'})")
+        res = build_result(run_dir, job, flat, prof, lock, git, wall)
+        (run_dir / "export" / "result.json").write_text(json.dumps(res, indent=1, default=str))
+        common.write_marker(run_dir, "DONE", wall_seconds=round(wall, 1))
+        out = "done"
+    except Exception as e:  # noqa: BLE001 — record and continue with the next key
+        common.write_marker(run_dir, "FAILED", error=f"{type(e).__name__}: {e}", wall_seconds=round(wall, 1))
+        out = "failed"
+    (run_dir / "RUNNING").unlink(missing_ok=True)
+    print(f"[run_one] {key} {out} in {wall:.0f}s ({job['xid']} {job['cell']} target {job['target_id']})")
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--machine", required=True)
+    ap.add_argument("--key", action="append", default=[])
+    ap.add_argument("--keys-file"); ap.add_argument("--task", type=int); ap.add_argument("--pack", type=int, default=1)
+    ap.add_argument("--allow-dirty", action="store_true"); ap.add_argument("--force", action="store_true")
+    ap.add_argument("--retry-failed", action="store_true")
+    a = ap.parse_args()
+    prof = common.machine(a.machine, need=("output_root", "data_root", "assets", "paths_preset"))
+    keys = list(a.key)
+    if a.keys_file is not None:
+        lines = [l.strip() for l in open(a.keys_file) if l.strip()]
+        keys += lines[a.task * a.pack:(a.task + 1) * a.pack] if a.task is not None else lines
+    git = common.git_state()
+    if git["dirty"] and not a.allow_dirty:
+        sys.exit(f"[run_one] refusing: tracked files modified ({git['dirty_files']}); commit, or pass --allow-dirty")
+    lock = env_lock(prof)
+    if len(keys) > 1 and a.pack > 1:                         # packed: the keys run concurrently on this GPU
+        procs = [subprocess.Popen([sys.executable, __file__, "--machine", a.machine, "--key", k]
+                                  + (["--allow-dirty"] if a.allow_dirty else []) + (["--force"] if a.force else [])
+                                  + (["--retry-failed"] if a.retry_failed else [])) for k in keys]
+        sys.exit(max(p.wait() for p in procs))
+    for k in keys:
+        run_key_job(k, prof, a, git, lock)
+
+
+if __name__ == "__main__":
+    main()

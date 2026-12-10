@@ -9,4 +9,4 @@ paths:
   flat:
     output_dir: ${paths.output_root}
     model_load_dir: ${paths.output_root}/fedcola_models     # read only when use_saved_models: true
-    data_path: N/A
+    data_path: ${oc.env:CENSOR_DATA_ROOT,N/A}   # B49: torchvision CIFAR root = the same data root (unset: the committed N/A)

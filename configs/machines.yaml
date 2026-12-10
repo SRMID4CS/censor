@@ -1,0 +1,96 @@
+# Machine profiles for the experiment runners (prep_experiments B3; scripts/exp/*). One entry per machine.
+# A value `OWNER` = not known yet: the runners refuse a profile while a field they need is OWNER.
+# RMIT: only the Cyber Security Cluster is available (owner 2026-12-10, docs/RMIT_GPU_ACCESS.md); the SCT / SEG / AI
+# profiles of the feature doc were removed. Anything not known is marked OWNER.
+#
+#   scheduler        slurm | none
+#   jobs_per_gpu     concurrent attack processes per GPU (2 on >= 24 GB: same results, ~1.37x throughput, review P9)
+#   max_wall_hours   the scheduler's wall limit for the QoS used (runners warn when a job is estimated > 80 % of it)
+#   data_root / output_root / assets   -> CENSOR_DATA_ROOT / CENSOR_OUTPUT_ROOT / CENSOR_ASSETS on that machine
+#   ssh_host         ssh alias (in your ~/.ssh/config) used by sync_back.sh / sync_code.sh; `local` = this machine
+#   repo             the repo checkout on that machine
+#   paths_preset     configs/paths/<preset>.yaml passed to every run
+#   internet         compute nodes can download (assets are fetched offline-safe either way)
+
+defaults:
+  env_name: censor
+  conda: ~/miniconda3/bin/conda
+  jobs_per_gpu: 1
+
+machines:
+  laptop:
+    scheduler: none
+    gpu_type: RTX 5070 Ti Laptop (12 GB, sm_120)
+    gpus: 1
+    jobs_per_gpu: 2
+    max_wall_hours: 1000
+    env_spec: cu128-nightly
+    data_root: /mnt/d/repos/censor/data/
+    output_root: /home/ubuntu/censor_runs
+    assets: /home/ubuntu/censor_assets
+    ssh_host: local
+    repo: /mnt/d/repos/censor
+    paths_preset: local_wsl
+    internet: true
+
+  cyberserver1:                      # PRIMARY and the only RMIT cluster available (owner 2026-12-10; docs/RMIT_GPU_ACCESS.md).
+    # Cyber Security Cluster. Login node cyberserver1head.csit.local (no GPU: setup / submit only).
+    # GPU node cyberserver1: 2 x A40 48 GB, 32 CPU, 128 GB. Every GPU job through Slurm with an explicit --qos.
+    scheduler: slurm
+    gpu_type: A40 (48 GB)
+    gpus: 1                          # per user at once under low_gpu / job_array / lng_job (hig_gpu: 2, see qos_caps)
+    jobs_per_gpu: 2                  # two attack processes per array task on its one GPU (~3 GB VRAM each)
+    partition: cybersecurity
+    qos: low_gpu                     # default per docs/RMIT_GPU_ACCESS.md §8 (1 GPU, 8 CPU, 32G per user, 10 jobs)
+    qos_long: lng_job                # 48 h, 1 GPU, 1 job at a time
+    nodelist: ""                     # e.g. cyberserver1 to pin the A40s (`sinfo -N` for names); empty = any node
+    max_jobs: 10
+    max_concurrent_gpus: 1           # array throttle (%N): the QoS allows 1 GPU per user in total
+    max_wall_hours: 24
+    time: "23:30:00"                 # sbatch --time per array task (inside the 24 h limit)
+    gres: gpu:1
+    cpus_per_task: 8                 # per array task (both packed jobs), within the QoS cap
+    mem_gb: 32                       # per array task, within the QoS cap
+    qos_caps:                        # per-user totals (docs/RMIT_GPU_ACCESS.md §4); make_slurm refuses a request above them
+      low_gpu:   {cpus: 8,  gpus: 1, mem_gb: 32, max_jobs: 10, hours: 24}
+      hig_gpu:   {cpus: 16, gpus: 2, mem_gb: 64, max_jobs: 2,  hours: 24}
+      job_array: {cpus: 64, gpus: 1, mem_gb: 96, max_jobs: 20, hours: 24}
+      lng_job:   {cpus: 24, gpus: 1, mem_gb: 64, max_jobs: 1,  hours: 48}
+    env_spec: cu12                   # A40 sm_86 (also RTX 4090 sm_89 on cyberstation1/2)
+    data_root: ~/censor_data/        # home only; quota 100 GB per user (env ~6 GB, assets 2.6 GB, data 0.5 GB, runs)
+    output_root: ~/censor_runs
+    assets: ~/censor_assets
+    ssh_host: OWNER                  # your ~/.ssh/config alias for the login node (needs RMIT VPN / MyDesktop)
+    repo: ~/censor
+    paths_preset: cluster
+    internet: OWNER                  # unverified: bash scripts/setup/cluster_checks.sh (login node + one srun)
+
+  aws_g6:                            # secondary (owner 2026-12-10: may not get credits)
+    scheduler: none
+    gpu_type: L4 (24 GB)
+    gpus: 1
+    jobs_per_gpu: 2
+    max_wall_hours: 1000
+    env_spec: cu12
+    data_root: /home/ubuntu/mnt-disk/repos/censor/data/
+    output_root: /home/ubuntu/mnt-disk/results/censor-fedcola
+    assets: /home/ubuntu/mnt-disk/censor_assets
+    ssh_host: OWNER
+    repo: /home/ubuntu/mnt-disk/repos/censor
+    paths_preset: aws_g6
+    internet: true
+
+  aws_g4:                            # secondary
+    scheduler: none
+    gpu_type: T4 (16 GB)
+    gpus: 1
+    jobs_per_gpu: 1
+    max_wall_hours: 1000
+    env_spec: cu12
+    data_root: OWNER
+    output_root: OWNER
+    assets: OWNER
+    ssh_host: OWNER
+    repo: OWNER
+    paths_preset: cluster
+    internet: true

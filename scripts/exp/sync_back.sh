@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Bring the SMALL files of finished / failed runs back from a machine, then rebuild results/registry.csv
+# (prep_experiments B7). Heavy files (the attack's per-layer PNGs, logs, tensors) stay on the machine.
+#
+#   bash scripts/exp/sync_back.sh laptop
+#   bash scripts/exp/sync_back.sh cyberserver1 [--exp S0]
+#
+# Copies <output_root>/runs/<key>/{DONE,FAILED,RUNNING,job.json,export/**} -> results/runs/<machine>/<key>/ and
+# <output_root>/env_lock/*.txt -> results/env_lock/. Uses ssh_host / output_root from configs/machines.yaml
+# (ssh_host `local` = a local rsync). --exp limits the copy to that experiment's keys.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+M=${1:?usage: sync_back.sh <machine> [--exp XID]}; shift
+EXP=""; while [ $# -gt 0 ]; do case "$1" in --exp) EXP=$2; shift 2;; *) echo "unknown option $1"; exit 2;; esac; done
+PY=${PY:-python}
+read -r HOST OUT < <("$PY" -c "
+import sys; sys.path.insert(0, 'scripts/exp'); import common
+p = common.machine('$M', need=('ssh_host', 'output_root')); print(p['ssh_host'], p['output_root'])")
+SRC="$OUT/runs/"; [ "$HOST" = local ] || SRC="$HOST:$OUT/runs/"
+DEST="results/runs/$M/"; mkdir -p "$DEST" results/env_lock
+FILTER=(--include='*/' --include='DONE' --include='FAILED' --include='RUNNING' --include='job.json' --include='export/***' --exclude='*')
+if [ -n "$EXP" ]; then
+  KEYS=$(mktemp); "$PY" -c "
+import sys; sys.path.insert(0, 'scripts/exp'); import common
+print('\n'.join(sorted({r['run_key'] + '/' for r in common.read_manifest('$EXP')})))" > "$KEYS"
+  FILTER=(--files-from="$KEYS" -r "${FILTER[@]}")
+fi
+rsync -az --prune-empty-dirs "${FILTER[@]}" "$SRC" "$DEST"
+LSRC="$OUT/env_lock/"; [ "$HOST" = local ] || LSRC="$HOST:$OUT/env_lock/"
+rsync -az "$LSRC" results/env_lock/ 2>/dev/null || true
+echo "[sync_back] $M -> $DEST ($(find "$DEST" -name result.json | wc -l) results)"
+"$PY" scripts/exp/collect.py

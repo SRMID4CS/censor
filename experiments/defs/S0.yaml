@@ -1,0 +1,29 @@
+# S0 — smoke on every machine (prep_experiments §5 P0): proves env / assets / data / runner / sync / aggregate end to end.
+# Every planned attack x 3 datasets x 1 target, tiny budgets, d6. Not a result: budgets are 1 % of the real ones.
+id: S0
+name: Smoke on every machine
+priority: P0
+paper: none
+answers: []
+targets: {first: 10, increment: 10, n: 1}       # D4 id rule: 10, 20, ...
+seeds: [0]                                        # attack.flat.set_seed (victim + attack seed, B32)
+fixed:
+  - model=fedcola_d6
+  - attack.flat.restarts=1
+axes:
+  attack:                                         # level -> Hydra overrides
+    ig:         [attack=ig, attack.budget.img_max_iterations=100, attack.budget.txt_max_iterations=100]
+    ig_mmgia:   [attack=ig_mmgia, attack.budget.img_max_iterations=100, attack.budget.txt_max_iterations=100]
+    gifd:       [attack=gifd, attack.flat.dcba.total=26]
+    gifd_mmgia: [attack=gifd_mmgia, attack.flat.dcba.total=26]
+    cxgia:      [attack=cwsf, attack.flat.dcba.total=26]     # D2: cxgia = GIFD + CLIP + CWSF, uniform schedule
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+    cifar:  [targets=cifar100_mm]
+# Paired comparisons for aggregate.py (level vs reference level on the same axis, matched targets).
+compare:
+  - {axis: attack, level: cxgia, reference: gifd}
+  - {axis: attack, level: ig_mmgia, reference: ig}
+  - {axis: attack, level: gifd_mmgia, reference: gifd}
+tables: [VIII]                                    # tables.py layouts this experiment feeds

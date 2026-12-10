@@ -1,0 +1,15 @@
+# Conda spec for the laptop (RTX 5070 Ti Laptop, sm_120): the working env of 2026-12-10 (torch nightly cu128).
+# Exact lock: env/lock/laptop_pip_list.txt (pip) + env/lock/laptop_conda_export.yml (conda).
+# Nightly wheels are removed from the index after some months; if this pin is gone, the stable torch 2.9.1+cu128
+# (sm_120 supported) is the fallback: bash scripts/setup/setup_env.sh --torch "torch==2.9.1+cu128 torchvision==0.24.1+cu128" --torch-index https://download.pytorch.org/whl/cu128
+name: censor
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10.19
+  - pip=25.3
+  - pip:
+      - --extra-index-url https://download.pytorch.org/whl/nightly/cu128
+      - torch==2.11.0.dev20260107+cu128
+      - torchvision==0.25.0.dev20260107+cu128
+      - -r requirements-common.txt

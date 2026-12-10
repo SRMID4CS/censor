@@ -1,0 +1,167 @@
+"""prep_experiments Phase B tooling (scripts/exp): no GPU, no attack run.
+
+TB-1  expand(): axes x targets x seeds, the D4 id rule, `exclude`
+TB-2  run keys: equal for equal resolved configs (shared across experiments), different for another target / attack,
+      blind to the path roots (CENSOR_DATA_ROOT / CENSOR_OUTPUT_ROOT) and to CODE_VERSION-free fields
+TB-3  select(): --filter on axis levels and target ids, --shard is a partition
+TB-4  markers: done / failed / running / stale / pending
+TB-5  aggregate: per-cell stats, paired Wilcoxon + win rate; refuses mixed true gradients (same GPU) and mixed code versions
+TB-6  machine profiles: OWNER fields are refused where needed
+"""
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "exp"))
+import aggregate  # noqa: E402
+import common  # noqa: E402
+
+DEF = {"id": "T", "targets": {"first": 10, "increment": 10, "n": 3}, "seeds": [0, 1], "fixed": ["model=fedcola_d6"],
+       "axes": {"attack": {"ig": ["attack=ig"], "gifd": ["attack=gifd"]}, "dataset": {"coco": ["targets=coco_mm"],
+                                                                                      "cifar": ["targets=cifar100_mm"]}},
+       "exclude": [{"attack": "ig", "dataset": "cifar"}]}
+
+
+def test_tb1_expand():
+    jobs = common.expand(DEF)
+    assert len(jobs) == 3 * 3 * 2                                    # 3 cells (one excluded) x 3 targets x 2 seeds
+    assert sorted({j["target_id"] for j in jobs}) == [10, 20, 30]
+    assert not any(j["cell"] == {"attack": "ig", "dataset": "cifar"} for j in jobs)
+    j = jobs[0]
+    assert j["overrides"][:2] == ["model=fedcola_d6", "attack=ig"]
+    assert "targets.flat.target_id=10" in j["overrides"] and "attack.flat.set_seed=0" in j["overrides"]
+    assert common.target_ids({"ids": [5, 7]}) == [5, 7]
+
+
+IG = ["model=fedcola_d6", "targets=coco_mm", "attack=ig", "attack.budget.img_max_iterations=100",
+      "attack.budget.txt_max_iterations=100", "targets.flat.num_exp=1"]
+
+
+def _key(ov):
+    return common.run_key(*common.resolve(ov))
+
+
+def test_tb2_run_keys(monkeypatch):
+    k = _key(IG + ["targets.flat.target_id=10"])
+    assert k == _key(IG + ["targets.flat.target_id=10"])                       # deterministic
+    assert k == _key(list(reversed(IG)) + ["targets.flat.target_id=10"])       # override order is irrelevant
+    assert k != _key(IG + ["targets.flat.target_id=20"])                       # another target
+    assert k != _key(IG + ["targets.flat.target_id=10", "attack.flat.set_seed=1"])
+    monkeypatch.setenv("CENSOR_DATA_ROOT", "/somewhere/else/")
+    monkeypatch.setenv("CENSOR_OUTPUT_ROOT", "/other/out")
+    assert k == _key(IG + ["targets.flat.target_id=10"])                       # paths are not part of the key
+    monkeypatch.setattr("src.version.CODE_VERSION", "other")
+    assert k != _key(IG + ["targets.flat.target_id=10"])                       # a code version bump re-keys
+
+
+def test_tb3_select():
+    rows = [{"run_key": f"k{i}", "cell": {"attack": a}, "target_id": t, "seed": 0}
+            for i, (a, t) in enumerate([("ig", 10), ("ig", 20), ("gifd", 10), ("gifd", 20), ("gifd", 20)])]
+    rows[4]["run_key"] = "k3"                                                  # duplicate key -> one job
+    assert [r["run_key"] for r in common.select(rows, ["attack=gifd"], None)] == ["k2", "k3"]
+    assert [r["run_key"] for r in common.select(rows, ["target_id=10"], None)] == ["k0", "k2"]
+    parts = [common.select(rows, None, f"{i}/2") for i in range(2)]
+    assert sorted(r["run_key"] for p in parts for r in p) == ["k0", "k1", "k2", "k3"]
+
+
+def test_tb4_markers(tmp_path):
+    assert common.state(tmp_path, 24) == "pending"
+    common.write_marker(tmp_path, "RUNNING")
+    assert common.state(tmp_path, 24) == "running"
+    old = json.loads((tmp_path / "RUNNING").read_text()); old["started_epoch"] = time.time() - 25 * 3600
+    (tmp_path / "RUNNING").write_text(json.dumps(old))
+    assert common.state(tmp_path, 24) == "stale"
+    common.write_marker(tmp_path, "FAILED")
+    assert common.state(tmp_path, 24) == "failed"
+    common.write_marker(tmp_path, "DONE")
+    assert common.state(tmp_path, 24) == "done"
+
+
+def _frame(n=8, mixed_sha=False, mixed_code=False):
+    rng = np.random.default_rng(0)
+    rows = []
+    for t in range(n):
+        base = rng.uniform(0.5, 0.8)
+        for lv, shift in (("gifd", 0.0), ("cxgia", -0.05)):
+            rows.append({"run_key": f"{lv}{t}", "attack": lv, "dataset": "coco", "target_id": 10 * (t + 1), "seed": 0,
+                         "lpips_vgg": base + shift, "lpips_alex": base, "psnr": 10 - shift, "ssim": 0.1,
+                         "text_bleu": 1.0, "text_rouge1": 1.0, "gpu": "A40",
+                         "code_version": "v2" if (mixed_code and lv == "cxgia" and t == 0) else "v1",
+                         "tg_sha256": "x" if (mixed_sha and lv == "cxgia" and t == 0) else f"sha{t}", "tg_norm": 1.0 + t})
+    return pd.DataFrame(rows)
+
+
+D = {"axes": {"attack": {}, "dataset": {}}, "compare": [{"axis": "attack", "level": "cxgia", "reference": "gifd"}]}
+
+
+def test_tb5_aggregate():
+    df = _frame()
+    c = aggregate.cells(D, df)
+    assert set(c["attack"]) == {"gifd", "cxgia"} and (c["n"] == 8).all()
+    cx = c[c["attack"] == "cxgia"].iloc[0]; gf = c[c["attack"] == "gifd"].iloc[0]
+    assert abs((gf["lpips_vgg_mean"] - cx["lpips_vgg_mean"]) - 0.05) < 1e-9
+    assert cx["lpips_vgg_ci_lo"] <= cx["lpips_vgg_mean"] <= cx["lpips_vgg_ci_hi"]
+    k = aggregate.compare(D, df)
+    r = k.iloc[0]
+    assert r["n_pairs"] == 8 and r["lpips_vgg_win"] == 1.0 and r["lpips_vgg_p"] < 0.01
+    assert abs(r["lpips_vgg_diff"] + 0.05) < 1e-9
+    with pytest.raises(SystemExit, match="sha256"):
+        aggregate.compare(D, _frame(mixed_sha=True))
+    with pytest.raises(SystemExit, match="code versions"):
+        aggregate.cells(D, _frame(mixed_code=True))
+
+
+def test_tb6_machine_profiles():
+    assert common.machine("laptop", need=("output_root",))["scheduler"] == "none"
+    with pytest.raises(ValueError, match="ssh_host"):
+        common.machine("cyberserver1", need=("ssh_host",))
+    with pytest.raises(KeyError):
+        common.machine("nope")
+
+
+def _slurm_prof(**kw):
+    prof = {"name": "cl", "scheduler": "slurm", "partition": "cybersecurity", "qos": "low_gpu", "qos_long": "lng_job",
+            "max_concurrent_gpus": 1, "max_wall_hours": 24, "time": "23:30:00", "gres": "gpu:1", "cpus_per_task": 8,
+            "mem_gb": 32, "jobs_per_gpu": 2, "env_name": "censor", "conda": "~/miniconda3/bin/conda", "repo": "~/censor",
+            "data_root": "~/d/", "output_root": "~/o", "assets": "~/a", "paths_preset": "cluster", "nodelist": "",
+            "qos_caps": {"low_gpu": {"cpus": 8, "gpus": 1, "mem_gb": 32, "max_jobs": 10, "hours": 24},
+                         "lng_job": {"cpus": 24, "gpus": 1, "mem_gb": 64, "max_jobs": 1, "hours": 48}}}
+    prof.update(kw)
+    return prof
+
+
+def _make_slurm(tmp_path, monkeypatch, prof, *extra):
+    import make_slurm
+    monkeypatch.setattr(common, "machine", lambda name, need=(): prof)
+    monkeypatch.setattr(common, "read_manifest", lambda x: [{"run_key": f"k{i}", "cell": {}, "target_id": 10, "seed": 0}
+                                                            for i in range(5)])
+    monkeypatch.setattr(common, "REPO", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["make_slurm.py", "--exp", "S0", "--machine", "cl", *extra])
+    make_slurm.main()
+    return (tmp_path / "slurm" / "S0_cl.sbatch").read_text()
+
+
+def test_tb7_make_slurm_within_qos_caps(tmp_path, monkeypatch):
+    s = _make_slurm(tmp_path, monkeypatch, _slurm_prof())
+    assert "#SBATCH --partition=cybersecurity" in s and "#SBATCH --qos=low_gpu" in s
+    assert "#SBATCH --array=0-2%1" in s                              # 5 jobs, 2 per GPU -> 3 tasks, 1 GPU at a time
+    assert "#SBATCH --cpus-per-task=8" in s and "#SBATCH --mem=32G" in s and "#SBATCH --time=23:30:00" in s
+    assert "#SBATCH --output=slurm/logs/" in s and not any("~" in l for l in s.splitlines() if l.startswith("#SBATCH"))
+    assert "--pack 2" in s and "source scripts/setup/env.sh" in s and "--nodelist" not in s
+    assert (tmp_path / "slurm" / "S0_cl.keys").read_text().split() == [f"k{i}" for i in range(5)]
+    s = _make_slurm(tmp_path, monkeypatch, _slurm_prof(nodelist="cyberserver1"), "--long")
+    assert "#SBATCH --qos=lng_job" in s and "#SBATCH --time=47:30:00" in s and "#SBATCH --nodelist=cyberserver1" in s
+
+
+def test_tb7_make_slurm_refuses_above_caps(tmp_path, monkeypatch):
+    with pytest.raises(SystemExit, match="exceeds the low_gpu caps"):
+        _make_slurm(tmp_path, monkeypatch, _slurm_prof(mem_gb=64))
+    with pytest.raises(SystemExit, match="not in the cl qos_caps"):
+        _make_slurm(tmp_path, monkeypatch, _slurm_prof(), "--qos", "job_array")

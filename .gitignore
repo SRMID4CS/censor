@@ -17,3 +17,7 @@ golden_*/
 captures/*
 !captures/README.md
 outputs/
+# prep_experiments Phase B: synced run files and generated Slurm scripts stay local; registry / agg / paper_tables are tracked
+results/runs/
+results/env_lock/
+slurm/

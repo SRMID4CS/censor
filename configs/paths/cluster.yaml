@@ -1,0 +1,14 @@
+# @package _global_
+# paths = cluster — any remote machine (RMIT Slurm / AI servers, AWS g4). No defaults: the run fails at compose time if
+# the roots are not exported (the runners export them from configs/machines.yaml; by hand: source scripts/setup/env.sh).
+#   CENSOR_DATA_ROOT    FedCola --data_path and the torchvision CIFAR root (B49); trailing slash
+#   CENSOR_OUTPUT_ROOT  run folders
+_meta:
+  cli:
+    --data_path: ${oc.env:CENSOR_DATA_ROOT}
+paths:
+  output_root: ${oc.env:CENSOR_OUTPUT_ROOT}
+  flat:
+    output_dir: ${paths.output_root}
+    model_load_dir: ${paths.output_root}/fedcola_models     # read only when use_saved_models: true
+    data_path: ${oc.env:CENSOR_DATA_ROOT}

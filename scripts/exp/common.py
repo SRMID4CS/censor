@@ -1,0 +1,231 @@
+"""Shared pieces of the experiment tooling (prep_experiments Phase B): definitions -> jobs, run keys, manifests, machine
+profiles, run-folder markers. Stdlib + PyYAML; the Hydra compose is imported lazily (it is only needed by plan.py and
+run_one.py).
+
+Layout
+  experiments/defs/<XID>.yaml          one experiment: axes, fixed overrides, targets, seeds, reference, paper table
+  experiments/manifests/<XID>.csv      one row per job = (cell, target, seed); written by plan.py
+  $CENSOR_OUTPUT_ROOT/runs/<key>/      one folder per run key (shared by every experiment that needs that job):
+      job.json  RUNNING | DONE | FAILED  run.log  out/<attack run dir>/  export/{result.json, *.png}
+  results/runs/<machine>/<key>/        the synced small files (sync_back.sh)
+  results/registry.csv                 one row per finished job (collect.py)
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import itertools
+import json
+import os
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+REPO = Path(__file__).resolve().parents[2]
+DEFS = REPO / "experiments" / "defs"
+MANIFESTS = REPO / "experiments" / "manifests"
+RESULTS = REPO / "results"
+MACHINES = REPO / "configs" / "machines.yaml"
+MANIFEST_FIELDS = ["run_key", "xid", "cell", "target_id", "seed", "overrides", "priority", "paper", "code_version"]
+# Flat keys that name WHERE a run reads / writes, not WHAT it computes: left out of the run key.
+KEY_EXCLUDED_FLAT = {"output_dir", "model_load_dir", "data_path", "exp_name", "Introduction"}
+KEY_EXCLUDED_ARGV = {"--data_path"}
+
+sys.path.insert(0, str(REPO))
+
+
+# ---- experiment definitions -> jobs --------------------------------------------------------------------------------
+def load_def(xid: str) -> dict[str, Any]:
+    d = yaml.safe_load((DEFS / f"{xid}.yaml").read_text(encoding="utf-8"))
+    if d.get("id") != xid:
+        raise ValueError(f"{DEFS / (xid + '.yaml')}: id {d.get('id')!r} != {xid!r}")
+    return d
+
+
+def target_ids(spec: dict[str, Any]) -> list[int]:
+    """The id rule (D4): first, first + increment, ... (n ids); or an explicit list `ids`."""
+    if "ids" in spec:
+        return [int(i) for i in spec["ids"]]
+    return [int(spec["first"]) + k * int(spec["increment"]) for k in range(int(spec["n"]))]
+
+
+def expand(d: dict[str, Any]) -> list[dict[str, Any]]:
+    """Cartesian product of the axes x targets x seeds. Each axis maps level -> list of Hydra overrides.
+    `exclude`: list of partial cells ({axis: level}) to drop."""
+    axes = d.get("axes", {})
+    names = list(axes)
+    excl = d.get("exclude", []) or []
+    jobs = []
+    for levels in itertools.product(*[list(axes[a]) for a in names]):
+        cell = dict(zip(names, levels))
+        if any(all(cell.get(k) == v for k, v in e.items()) for e in excl):
+            continue
+        ov = list(d.get("fixed", []) or [])
+        for a, lv in cell.items():
+            ov += list(axes[a][lv] or [])
+        for tid in target_ids(d["targets"]):
+            for seed in d.get("seeds", [0]):
+                jobs.append({"xid": d["id"], "cell": cell, "target_id": tid, "seed": int(seed),
+                             "overrides": ov + [f"targets.flat.target_id={tid}", "targets.flat.num_exp=1",
+                                                f"attack.flat.set_seed={int(seed)}"],
+                             "priority": d.get("priority", ""), "paper": d.get("paper", "")})
+    return jobs
+
+
+# ---- run keys --------------------------------------------------------------------------------------------------------
+def resolve(overrides: list[str]) -> tuple[dict[str, Any], list[str], str]:
+    """(flat config, FedCola argv, variant) exactly as scripts/run_attack.py builds them (in-process Hydra compose)."""
+    from src.config import compose_attack, to_legacy, validate_legacy_cfg, variant_of
+    cfg = compose_attack(overrides=list(overrides))
+    flat, argv = to_legacy(cfg)
+    validate_legacy_cfg(flat)
+    return flat, list(argv), variant_of(cfg)
+
+
+def _canon_argv(argv: list[str]) -> list[str]:
+    out, skip = [], False
+    for a in argv:
+        if skip:
+            skip = False
+            continue
+        if a in KEY_EXCLUDED_ARGV:
+            skip = True
+            continue
+        out.append(a)
+    return out
+
+
+def run_key(flat: dict[str, Any], argv: list[str], variant: str) -> str:
+    """sha256 (first 16 hex) of the resolved config minus path keys + the FedCola argv minus paths + CODE_VERSION.
+    The target id and the seeds are inside the flat config, so equal jobs from different experiments share a key."""
+    from src.version import CODE_VERSION
+    payload = {"flat": {k: v for k, v in flat.items() if k not in KEY_EXCLUDED_FLAT},
+               "argv": _canon_argv(argv), "variant": variant, "code_version": CODE_VERSION}
+    blob = json.dumps(payload, sort_keys=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+# ---- manifests -------------------------------------------------------------------------------------------------------
+def read_manifest(xid: str) -> list[dict[str, Any]]:
+    p = MANIFESTS / f"{xid}.csv"
+    if not p.exists():
+        raise FileNotFoundError(f"{p} missing: run  python scripts/exp/plan.py --exp {xid}")
+    rows = list(csv.DictReader(p.open(encoding="utf-8")))
+    for r in rows:
+        r["cell"] = json.loads(r["cell"]); r["overrides"] = json.loads(r["overrides"])
+        r["target_id"] = int(r["target_id"]); r["seed"] = int(r["seed"])
+    return rows
+
+
+def write_manifest(xid: str, rows: list[dict[str, Any]]) -> Path:
+    MANIFESTS.mkdir(parents=True, exist_ok=True)
+    p = MANIFESTS / f"{xid}.csv"
+    with p.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=MANIFEST_FIELDS)
+        w.writeheader()
+        for r in rows:
+            w.writerow({**{k: r.get(k, "") for k in MANIFEST_FIELDS},
+                        "cell": json.dumps(r["cell"], sort_keys=True), "overrides": json.dumps(r["overrides"])})
+    return p
+
+
+def all_manifest_rows() -> list[dict[str, Any]]:
+    rows = []
+    for p in sorted(MANIFESTS.glob("*.csv")):
+        rows += read_manifest(p.stem)
+    return rows
+
+
+def find_job(key: str) -> dict[str, Any]:
+    rows = [r for r in all_manifest_rows() if r["run_key"] == key]
+    if not rows:
+        raise KeyError(f"run key {key} is in no manifest under {MANIFESTS}")
+    job = dict(rows[0])
+    job["xids"] = sorted({r["xid"] for r in rows})
+    return job
+
+
+def select(rows: list[dict[str, Any]], filters: list[str] | None, shard: str | None) -> list[dict[str, Any]]:
+    """--filter axis=level / target_id=10 / seed=0 (all must match); --shard i/N (by position, after filtering)."""
+    out = []
+    for r in rows:
+        ok = True
+        for f in filters or []:
+            k, v = f.split("=", 1)
+            have = r["cell"].get(k) if k in r["cell"] else r.get(k)
+            if str(have) != v:
+                ok = False
+        if ok:
+            out.append(r)
+    seen, uniq = set(), []
+    for r in out:                                            # one job per key (a key may appear twice in a def)
+        if r["run_key"] not in seen:
+            seen.add(r["run_key"]); uniq.append(r)
+    if shard:
+        i, n = (int(x) for x in shard.split("/"))
+        uniq = [r for j, r in enumerate(uniq) if j % n == i]
+    return uniq
+
+
+# ---- machine profiles ------------------------------------------------------------------------------------------------
+def machine(name: str, need: tuple[str, ...] = ()) -> dict[str, Any]:
+    m = yaml.safe_load(MACHINES.read_text(encoding="utf-8"))
+    if name not in m["machines"]:
+        raise KeyError(f"machine {name!r} not in {MACHINES}: {sorted(m['machines'])}")
+    prof = {**m.get("defaults", {}), **m["machines"][name], "name": name}
+    missing = [k for k in need if prof.get(k) in (None, "OWNER")]
+    if missing:
+        raise ValueError(f"machine {name}: fill these fields in {MACHINES} first: {missing}")
+    return prof
+
+
+def machine_env(prof: dict[str, Any]) -> dict[str, str]:
+    """The environment a run gets on this machine (= scripts/setup/env.sh with the profile's roots)."""
+    env = dict(os.environ)
+    a = os.path.expanduser(str(prof["assets"]))
+    env.update(CENSOR_DATA_ROOT=os.path.expanduser(str(prof["data_root"])),
+               CENSOR_OUTPUT_ROOT=os.path.expanduser(str(prof["output_root"])), CENSOR_ASSETS=a,
+               HF_HOME=f"{a}/hf", TORCH_HOME=f"{a}/torch", CENSOR_BIGGAN_DIR=f"{a}/biggan",
+               HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_DATASETS_OFFLINE="1", HF_EVALUATE_OFFLINE="1",
+               TOKENIZERS_PARALLELISM="false", CENSOR_MACHINE=prof["name"])
+    return env
+
+
+def runs_root(prof: dict[str, Any]) -> Path:
+    return Path(os.path.expanduser(str(prof["output_root"]))) / "runs"
+
+
+# ---- run-folder markers ----------------------------------------------------------------------------------------------
+def state(run_dir: Path, wall_hours: float) -> str:
+    """done | failed | running | stale | pending. RUNNING older than the machine's wall limit = stale (re-runnable)."""
+    if (run_dir / "DONE").exists():
+        return "done"
+    if (run_dir / "FAILED").exists():
+        return "failed"
+    r = run_dir / "RUNNING"
+    if r.exists():
+        try:
+            started = json.loads(r.read_text())["started_epoch"]
+        except Exception:  # noqa: BLE001 — a half-written marker counts as just started
+            started = r.stat().st_mtime
+        return "running" if time.time() - started < wall_hours * 3600 else "stale"
+    return "pending"
+
+
+def write_marker(run_dir: Path, name: str, **info: Any) -> None:
+    info.update(host=socket.gethostname(), time=time.strftime("%Y-%m-%dT%H:%M:%S%z"), started_epoch=time.time())
+    tmp = run_dir / f".{name}.tmp"
+    tmp.write_text(json.dumps(info, indent=1, default=str))
+    tmp.replace(run_dir / name)
+
+
+def git_state() -> dict[str, Any]:
+    def g(*a):
+        return subprocess.run(["git", *a], cwd=REPO, capture_output=True, text=True).stdout.strip()
+    dirty = g("status", "--porcelain", "--untracked-files=no")
+    return {"commit": g("rev-parse", "HEAD"), "dirty": bool(dirty), "dirty_files": dirty.splitlines()[:20]}

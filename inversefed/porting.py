@@ -1,3 +1,4 @@
+import os
 import torch
 import torch.nn as nn
 import yaml
@@ -129,6 +130,12 @@ def load_decoder_stylegan2_io(config):
 
 def load_decoder_biggan_io(config):
     from .genmodels.imagenet_biggan_io import model
-    G = model.BigGAN.from_pretrained('biggan-deep-256', cache_dir='./models/')
+    # prep_experiments B2: offline nodes load BigGAN from the asset folder (scripts/setup/fetch_assets.sh writes
+    # $CENSOR_BIGGAN_DIR/biggan-deep-256/{pytorch_model.bin,config.json}); unset = the original download cache call.
+    biggan_dir = os.environ.get('CENSOR_BIGGAN_DIR')
+    if biggan_dir:
+        G = model.BigGAN.from_pretrained(os.path.join(biggan_dir, 'biggan-deep-256'))
+    else:
+        G = model.BigGAN.from_pretrained('biggan-deep-256', cache_dir='./models/')
     G.requires_grad_(False)
     return G
