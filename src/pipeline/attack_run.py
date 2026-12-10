@@ -297,7 +297,11 @@ def _apply_determinism(config, logger):
     if not config.get('deterministic', True):
         logger.info("[determinism] off (deterministic: false) — cudnn.benchmark=%s", torch.backends.cudnn.benchmark)
         return
-    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+    # speed_optimizations (2026-12-11): `cublas_workspace_pin: false` leaves cuBLAS on its default workspace. Pinning
+    # ':4096:8' cost 15-19 % per step on the laptop (sm_120) with bit-identical metrics and repeatable runs (single
+    # stream; docs/reviews/speed_optimizations_PHASE2.md). PyTorch then warns once that cuBLAS may be non-deterministic.
+    if config.get('cublas_workspace_pin', True):
+        os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
     torch.use_deterministic_algorithms(True, warn_only=True)
@@ -308,7 +312,8 @@ def _apply_determinism(config, logger):
     torch.backends.cuda.enable_mem_efficient_sdp(False)
     torch.backends.cuda.enable_math_sdp(True)
     logger.info("[determinism] on — cudnn.benchmark=False, cudnn.deterministic=True, deterministic algorithms "
-                "(warn_only), math-only SDPA, CUBLAS_WORKSPACE_CONFIG=%s", os.environ["CUBLAS_WORKSPACE_CONFIG"])
+                "(warn_only), math-only SDPA, CUBLAS_WORKSPACE_CONFIG=%s",
+                os.environ.get("CUBLAS_WORKSPACE_CONFIG", "<unset: cuBLAS default workspace (cublas_workspace_pin: false)>"))
 
 
 def _run(args, variant, records):

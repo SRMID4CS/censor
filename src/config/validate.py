@@ -62,7 +62,8 @@ def validate_legacy_cfg(flat: dict[str, Any]) -> dict[str, Any]:
                 "norm_from_victim", "metrics_pixel_space",  # B02, B03
                 "match_reachable_only",                      # B11
                 "image_norm_from_input",                     # B12
-                "early_stop_img_plateau", "early_stop_gan_txt_plateau"):  # B38
+                "early_stop_img_plateau", "early_stop_gan_txt_plateau",   # B38
+                "cublas_workspace_pin"):                     # speed_optimizations (attack_run._apply_determinism)
         if key in flat and not isinstance(flat[key], bool):
             raise ValueError(f"{key}={flat[key]!r} must be true or false")
     es = flat.get("early_stop", "stop")                  # B38 (src/attack/early_stop.py)
@@ -116,8 +117,9 @@ def _validate_phase_c(flat: dict[str, Any]) -> None:
             raise ValueError(f"{key}={v!r} must be an integer >= 0 (F1)")
     if "true_gradient_only" in flat and not isinstance(flat["true_gradient_only"], bool):
         raise ValueError(f"true_gradient_only={flat['true_gradient_only']!r} must be true or false (F7)")
-    if "fast_closure" in flat and not isinstance(flat["fast_closure"], bool):
-        raise ValueError(f"fast_closure={flat['fast_closure']!r} must be true or false (lean closure)")
+    for key in ("fast_closure", "clip_cache"):   # lean closure; speed Phase 2
+        if key in flat and not isinstance(flat[key], bool):
+            raise ValueError(f"{key}={flat[key]!r} must be true or false")
     d, s = flat.get("defence", "none"), flat.get("defence_strength", 0)
     if d not in DEFENCES:
         raise ValueError(f"defence={d!r} is not one of {DEFENCES} (F7)")

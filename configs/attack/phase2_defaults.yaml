@@ -23,8 +23,9 @@ flat:
   early_stop_delta: 0.01       # B38 delta: plateau when the best matching loss improves < 1 % over W steps
   early_stop_img_plateau: false  # B38: the image runs its budget (its plateau only logged; it fires before GIFD's
                                # end-of-layer anneal and IG's lr decays)
-  early_stop_gan_txt_plateau: false  # B38: GAN path (CXGIA, GIFD): the text stops only once the image search has ended
-                               # (with the defaults: never early); a frozen text cost the image 0.5 dB (b38_cmp)
+  early_stop_gan_txt_plateau: true   # B38, owner 2026-12-11 (speed; reverses option B of 2026-12-08): GAN path (CXGIA,
+                               # GIFD): the text stops at its own plateau while the image still moves. Step 4 (b38_cmp,
+                               # 1 target): CXGIA -32 % wall, image -0.5 dB PSNR. false = text stops only after the image
   text_metrics: clean          # B16: BLEU / ROUGE on the caption only (between [CLS] and the first [SEP], no special
                                # tokens), one column set per result entry (src/pipeline/text_metrics.py)
   text_convergence: reported   # B40: length / exact-match steps per restart, every text step, both joint paths; the
@@ -48,6 +49,10 @@ flat:
   # --- lean closure (owner 2026-12-11; docs/reviews/batched_restarts_FEASIBILITY.md) ---
   fast_closure: true           # same matching terms, no per-parameter loops / full-model gradients / empty_cache
                                # (src/attack/fast_match.py); 1.5-1.7x per job; false = the legacy closure body
+  # --- speed_optimizations Phase 2 (2026-12-11; docs/reviews/speed_optimizations_PHASE2.md) ---
+  cublas_workspace_pin: false  # B33 determinism kept, but cuBLAS on its default workspace (no CUBLAS_WORKSPACE_CONFIG
+                               # pin): 1.15-1.19x on the laptop, metrics bit-identical, runs still repeatable
+  clip_cache: true             # exact reuse of the caption's / the GAN image's CLIP embedding (src/attack/clip_cache.py)
 # F5: sensitivity multipliers on the base values (src/config/legacy.py:apply_multipliers); x1 leaves the config as is.
 #   clip -> both CLIP lambdas (image term weight and CLIP_lambda_txt), patch -> patch_prior, tv -> total_variation,
 #   alpha -> CLIP_confidence_alpha, tau -> CLIP_confidence_temp, theta_on -> clip_warmup_theta

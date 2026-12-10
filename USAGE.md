@@ -144,6 +144,13 @@ is always randomly initialised. The attack never trains the victim (`skip_model_
 | `CLIP_*` | see §1 table | cross-modal term |
 | `num_exp`, `target_id`, `target_id_increment` | 10, 10, 10 | targets = validation indices `10, 20, …` |
 | `output_dir`, `exp_name` | — | run folder = `exp_name` + timestamp |
+| `fast_closure` | `true` in paper presets | lean gradient matching, same terms (`src/attack/fast_match.py`); DEFAULT `false` = legacy closure body |
+| `clip_cache` | `true` in paper presets | exact reuse of the caption's / the GAN image's CLIP embedding (`src/attack/clip_cache.py`); DEFAULT `false` |
+| `cublas_workspace_pin` | `false` in paper presets | `true` (default) pins `CUBLAS_WORKSPACE_CONFIG=:4096:8` under `deterministic`; `false` keeps cuBLAS's default workspace (1.15–1.19× on the laptop, identical metrics) |
+| `early_stop_gan_txt_plateau` | `true` in paper presets (owner 2026-12-11) | GAN path: the text stops at its own plateau while the image moves (B38). Fires only when a layer runs ≥ `early_stop_window` steps |
+
+Speed settings and their measurements: `docs/reviews/speed_optimizations_PHASE2.md`; benchmark harness
+`scripts/bench/bench_speed.py`.
 
 ## 5. Evaluation metrics and output files
 

@@ -9,5 +9,7 @@ History:
   p2a-2026-12-10   Phase 2 + prep Phase A (B46 side, B52 ResNet patch gate, B53 GradViT patch form, V4 hash)
   p2c-2026-12-10   prep Phase C (F1 trace, F2 clip_schedule, F3 img_match_weight, F5 mult, F6 grp: subsets,
                    F7 defences, F8 DCBA removed, F9 caption ids)
+  p2s-2026-12-11   speed stack (docs/speed_optimizations.md S5: one bump for the stack): fast_closure, clip_cache,
+                   cublas_workspace_pin false, early_stop_gan_txt_plateau true (owner)
 """
-CODE_VERSION = "p2c-2026-12-10"
+CODE_VERSION = "p2s-2026-12-11"

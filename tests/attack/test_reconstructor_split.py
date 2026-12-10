@@ -148,7 +148,8 @@ PHASE2_CONSTANT_ADDITIONS = {"DEFAULT_CONFIG": {"CLIP_grad_mode": "full", "CLIP_
                                                 "clip_schedule": "legacy", "clip_warmup_theta": 0.9,   # prep C F2
                                                 "clip_warmup_rho": 0.1, "img_match_weight": 1.0,       # F2, F3
                                                 "trace_every": 0, "trace_eval_every": 0,               # F1
-                                                "fast_closure": False}}                                # lean closure
+                                                "fast_closure": False,                                 # lean closure
+                                                "clip_cache": False}}                                  # speed Phase 2
 
 
 @pytest.mark.parametrize("cls_name,meth", [

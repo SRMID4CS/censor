@@ -126,6 +126,7 @@ DEFAULT_CONFIG = dict(signed=False,
                       trace_every=0,  # F1: per-step trace.jsonl every N steps (0 = off; src/attack/trace.py)
                       trace_eval_every=0,  # F1: + LPIPS / PSNR / CLIP sim vs the true image every N steps (0 = off)
                       fast_closure=False,  # lean matching (src/attack/fast_match.py; same terms, 1.5-1.7x); off = legacy
+                      clip_cache=False,  # exact reuse of the caption / GAN-image CLIP embeddings (src/attack/clip_cache.py)
                       patch_size=16,
                       #LR pace for training
                       lr_same_pace=False,

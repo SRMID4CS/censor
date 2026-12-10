@@ -232,7 +232,7 @@ def resolve_text_tau(tau, embed_dim):
 
 
 def clip_text_embedding_st(clip_model, clip_processor, text, text_embeds, victim_word_embeddings, victim_tokenizer,
-                           tau, device):
+                           tau, device, z_exact=None):
     """Unit-norm CLIP text embedding of the decoded caption with a STRAIGHT-THROUGH gradient to the dummy caption.
 
     Forward value = the exact CLIP embedding of `text` (the decoded string, as `clip_text_embedding`). Gradient = that of
@@ -240,8 +240,10 @@ def clip_text_embedding_st(clip_model, clip_processor, text, text_embeds, victim
     sum_v p_jv E_map[v], with p_j = softmax(cos(text_embeds_j, victim_word_embeddings) / tau) over the victim's vocabulary
     (the decode is the argmax of the same cosine), between CLIP's start / end tokens; content = the positions between the
     first [CLS] and the last [SEP] of the argmax decode, special tokens dropped. B01: CLIP acting on the text modality.
+    `z_exact`: the forward value if the caller already has it (`clip_cache`; = clip_text_embedding(text)).
     """
-    z_exact = clip_text_embedding(clip_model, clip_processor, text, device)
+    if z_exact is None:
+        z_exact = clip_text_embedding(clip_model, clip_processor, text, device)
     z_soft = clip_text_surrogate(clip_model, clip_processor, text_embeds, victim_word_embeddings, victim_tokenizer,
                                  tau, device)
     if z_soft is None:

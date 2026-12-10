@@ -36,6 +36,7 @@ from utils.data_holder import DataHolder
 from utils.text_utils import de_embed_text, get_text_from_tokens
 
 from src.attack import fast_match as fm
+from src.attack.clip_cache import ClipCache
 from src.attack.constants import CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, CLIP_SCHEDULES, imsize_dict
 from src.attack.cross_modal import clip_image_embedding, clip_text_embedding, clip_text_embedding_st
 from src.attack.costs import reconstruction_costs
@@ -260,17 +261,29 @@ class ClosureMixin:
             if clip_grad_mode == 'legacy':
                 return self.compute_clip_embeddings(x_trial_clamp.detach(), recon_sentence)
             text = self.extract_text_between_tags(recon_sentence)
+            cache = self.__dict__.setdefault('_clip_cache', ClipCache()) if self.config.get('clip_cache', False) else None
+
+            def text_exact():   # clip_cache: the caption's no-grad CLIP embedding, reused per string
+                if cache is None:
+                    return clip_text_embedding(self.CLIP_model, self.CLIP_processor, text, self.device)
+                return cache.text((id(self.CLIP_model), text),
+                                  lambda: clip_text_embedding(self.CLIP_model, self.CLIP_processor, text, self.device))
             if img_side:
                 z_img = clip_image_embedding(self.CLIP_model, self.CLIP_processor, x_trial_clamp, self.device)
-                return z_img, clip_text_embedding(self.CLIP_model, self.CLIP_processor, text, self.device)
+                if cache is not None:
+                    cache.image_put(x_trial_clamp, z_img)
+                return z_img, text_exact()
             with torch.no_grad():
-                z_img = clip_image_embedding(self.CLIP_model, self.CLIP_processor, x_trial_clamp, self.device)
+                z_img = cache.image_get(x_trial_clamp) if cache is not None else None
+                if z_img is None:
+                    z_img = clip_image_embedding(self.CLIP_model, self.CLIP_processor, x_trial_clamp, self.device)
             if clip_grad_mode == 'full' and self.config['init_text'] != 'ground_truth':
                 z_txt = clip_text_embedding_st(self.CLIP_model, self.CLIP_processor, text, text_embeds,
                                                data_holder.get('bert_embedding').word_embeddings.weight,
-                                               data_holder.get('bert_tokenizer'), self.config['CLIP_text_tau'], self.device)
+                                               data_holder.get('bert_tokenizer'), self.config['CLIP_text_tau'], self.device,
+                                               z_exact=text_exact() if cache is not None else None)
             else:
-                z_txt = clip_text_embedding(self.CLIP_model, self.CLIP_processor, text, self.device)
+                z_txt = text_exact()
             return z_img, z_txt
 
         def closure():
