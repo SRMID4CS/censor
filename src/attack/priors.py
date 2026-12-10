@@ -31,3 +31,32 @@ def patch_prior_loss(x_hat, patch_size=16):
         loss = loss + dv.pow(2).sum()
 
     return loss
+
+
+# Phase 2 (ledger B53, owner 2026-12-10): the GradViT form of the patch prior. The function above (moved verbatim, the
+# golden reference; `patch_prior_form: squared`) sums SQUARED boundary differences. GradViT (Hatamizadeh et al., CVPR
+# 2022, Eq. 8, Sec. 3.4.1) sums the plain l2 NORM of each boundary slice:
+#   R_patch = sum_k ||x[:, :, P*k, :] - x[:, :, P*k-1, :]||_2 + sum_k ||x[:, :, :, P*k] - x[:, :, :, P*k-1]||_2
+# (one norm per boundary row / column over batch, channels and the other axis). Its gradient per boundary has norm
+# sqrt(2) whatever the jump size, so the term does not fade as the boundaries become smooth.
+PATCH_PRIOR_FORMS = ("gradvit", "squared")
+
+
+def patch_prior_loss_gradvit(x_hat, patch_size=16):
+    """GradViT Eq. 8 on x_hat [N, C, H, W]: sum over patch boundaries of the l2 norm of the boundary difference."""
+    N, C, H, W = x_hat.shape
+    loss = x_hat.new_zeros(())
+    for k in range(patch_size, H, patch_size):
+        loss = loss + (x_hat[:, :, k, :] - x_hat[:, :, k - 1, :]).norm(p=2)
+    for k in range(patch_size, W, patch_size):
+        loss = loss + (x_hat[:, :, :, k] - x_hat[:, :, :, k - 1]).norm(p=2)
+    return loss
+
+
+def patch_prior(x_hat, patch_size, form="gradvit"):
+    """The patch prior in the configured form (`patch_prior_form`, B53); 'squared' = the pre-B53 function, verbatim."""
+    if form == "gradvit":
+        return patch_prior_loss_gradvit(x_hat, patch_size=patch_size)
+    if form == "squared":
+        return patch_prior_loss(x_hat, patch_size=patch_size)
+    raise ValueError(f"patch_prior_form={form!r} is not one of {PATCH_PRIOR_FORMS} (ledger B53)")

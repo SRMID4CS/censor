@@ -14,6 +14,10 @@ Phase 2 (B12): the `image_norm` / `group_lazy` divisor is the H*W of the image a
 `image_norm_from_input: false` = legacy `imsize_dict[dataset]**2`).
 Phase 2 (B38): unless `early_stop: none`, each call also stores `self._es_obs` = (gradient-matching loss, C_img,
 C_txt) for the stop rule of the joint loops (src/attack/early_stop.py); read only, the loss is unchanged.
+Phase 2 (B46): the CLIP terms take the closure's side from the caller (`side='img'|'txt'`), not from the subset
+string: with `indices='def'` or a list subset the old test `'img' in indices` picked the text side for the image
+closure. `side=None` (legacy callers) keeps the old rule, which every golden / paper subset string satisfies.
+Phase 2 (B53): the patch prior has the GradViT form by default (`patch_prior_form`, src/attack/priors.py).
 """
 import logging
 
@@ -28,17 +32,28 @@ from utils.text_utils import de_embed_text, get_text_from_tokens
 from src.attack.constants import CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, imsize_dict
 from src.attack.cross_modal import clip_image_embedding, clip_text_embedding, clip_text_embedding_st
 from src.attack.costs import reconstruction_costs
-from src.attack.priors import patch_prior_loss
+from src.attack.priors import patch_prior, patch_prior_loss  # noqa: F401 (patch_prior_loss: the frozen closure's global, T7d)
 
 logger = logging.getLogger("inversefed.reconstruction_algorithms")  # the same logger object as before the move
 
 
-def clip_side_weight(config, indices, weight):
-    """lambda of a CLIP term in this closure (Phase 2, ledger B37). An image-subset closure ('img' in indices, the side
-    rule of clip_pair) uses the term's own weight (CLIP_loss / CLIP_fused_loss / CLIP_confidence_loss = lambda^(0));
-    a text-subset closure uses CLIP_lambda_txt, unless that is 'same' (legacy: both sides share the term weight)."""
+def closure_side(indices, side=None):
+    """The closure's own modality for the CLIP terms (Phase 2, ledger B46): the caller's `side` ('img' | 'txt'); when
+    a legacy caller passes none, the pre-B46 rule `'img' in indices` (right for every `fedcola_*` subset string,
+    wrong for 'def' and for list subsets)."""
+    if side is None:
+        return 'img' if 'img' in indices else 'txt'
+    if side not in ('img', 'txt'):
+        raise ValueError(f"closure side={side!r} must be 'img' or 'txt' (ledger B46)")
+    return side
+
+
+def clip_side_weight(config, indices, weight, side=None):
+    """lambda of a CLIP term in this closure (Phase 2, ledger B37). An image-side closure (closure_side, B46) uses the
+    term's own weight (CLIP_loss / CLIP_fused_loss / CLIP_confidence_loss = lambda^(0)); a text-side closure uses
+    CLIP_lambda_txt, unless that is 'same' (legacy: both sides share the term weight)."""
     txt = config.get('CLIP_lambda_txt', 'same')
-    return weight if ('img' in indices or txt == 'same') else txt
+    return weight if (closure_side(indices, side) == 'img' or txt == 'same') else txt
 
 
 def reachable_target(target, unreachable):
@@ -163,9 +178,11 @@ class ClosureMixin:
         else:
             raise ValueError()
 
-    def _gradient_closure(self, optimizer, x_trial, input_gradient, label, losses, indices='def', modality='img'):
+    def _gradient_closure(self, optimizer, x_trial, input_gradient, label, losses, indices='def', modality='img',
+                          side=None):
 
         data_holder = DataHolder()
+        img_side = closure_side(indices, side) == 'img'   # B46: the CLIP terms' side (see closure_side)
         clip_grad_mode = self.config['CLIP_grad_mode']
         if clip_grad_mode not in CLIP_GRAD_MODES:
             raise ValueError(f"CLIP_grad_mode={clip_grad_mode!r} is not one of {CLIP_GRAD_MODES} (ledger B01)")
@@ -173,12 +190,12 @@ class ClosureMixin:
         def clip_pair(x_trial_clamp, recon_sentence, text_embeds):
             """(z_img, z_txt) for the CLIP terms (B01). `legacy`: the pre-fix constants (no gradient). Otherwise the
             closure's OWN modality carries the gradient and the other one is a target: an image-subset closure
-            ('img' in indices — the side test the terms below already use) differentiates the image; a text-subset
+            (img_side, B46 — the side test the terms below also use) differentiates the image; a text-subset
             closure differentiates the dummy caption (`full` only; straight-through surrogate, cross_modal.py)."""
             if clip_grad_mode == 'legacy':
                 return self.compute_clip_embeddings(x_trial_clamp.detach(), recon_sentence)
             text = self.extract_text_between_tags(recon_sentence)
-            if 'img' in indices:
+            if img_side:
                 z_img = clip_image_embedding(self.CLIP_model, self.CLIP_processor, x_trial_clamp, self.device)
                 return z_img, clip_text_embedding(self.CLIP_model, self.CLIP_processor, text, self.device)
             with torch.no_grad():
@@ -298,7 +315,8 @@ class ClosureMixin:
                         losses[4] = KLD.item()
 
                 if self.config['patch_prior'] > 0 and (self.config['model'] == 'FedCola_IMG' or self.config['model'] == 'FedCola_IMG_TXT') and ('img' in modality):
-                    patch_prior_loss_value = patch_prior_loss(x_trial, patch_size=self.config['patch_size'])
+                    patch_prior_loss_value = patch_prior(x_trial, self.config['patch_size'],
+                                                         self.config.get('patch_prior_form', 'gradvit'))   # B53
                     rec_loss += patch_prior_loss_value * self.config['patch_prior']
                     losses[5] = patch_prior_loss_value.item()
                 
@@ -314,7 +332,7 @@ class ClosureMixin:
                     else:
                         z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, batch_label[i])
                         clip_loss = 1 - torch.nn.functional.cosine_similarity(z_img, z_txt, dim=-1).mean()
-                    rec_loss += clip_side_weight(self.config, indices, self.config['CLIP_loss']) * clip_loss
+                    rec_loss += clip_side_weight(self.config, indices, self.config['CLIP_loss'], side) * clip_loss
                     losses[6] = clip_loss.item()
 
                 # Add fused CLIP loss
@@ -353,9 +371,9 @@ class ClosureMixin:
                     clip_fused_loss_txt = 1 - torch.nn.functional.cosine_similarity(
                         z_txt, z_fused, dim=-1).mean()
 
-                    clip_fused_loss = clip_fused_loss_img if 'img' in indices else clip_fused_loss_txt
+                    clip_fused_loss = clip_fused_loss_img if img_side else clip_fused_loss_txt
 
-                    rec_loss += clip_side_weight(self.config, indices, self.config['CLIP_fused_loss']) * clip_fused_loss
+                    rec_loss += clip_side_weight(self.config, indices, self.config['CLIP_fused_loss'], side) * clip_fused_loss
                     
                     # Check convergence (Eq. 7)
                     sim_cross = torch.nn.functional.cosine_similarity(z_img, z_txt, dim=-1).mean()
@@ -420,10 +438,10 @@ class ClosureMixin:
                         elif schedule_mode == 'global_min':
                             conf = torch.min(self.confidence_img, self.confidence_txt)
                         elif schedule_mode == 'modality_specific':
-                            conf = self.confidence_img if 'img' in indices else self.confidence_txt
+                            conf = self.confidence_img if img_side else self.confidence_txt
 
                         # Compute lambda_cross based on decay type
-                        lambda_0 = clip_side_weight(self.config, indices, self.lambda_cross_initial)   # B37: per side
+                        lambda_0 = clip_side_weight(self.config, indices, self.lambda_cross_initial, side)   # B37: per side
                         if decay_type == 'bell':
                             bell_k = self.config.get('CLIP_confidence_bell_k', 4.0)
                             lambda_cross = lambda_0 * bell_k * conf * (1 - conf)
@@ -431,7 +449,7 @@ class ClosureMixin:
                             lambda_cross = lambda_0 * torch.exp(-alpha * conf)
                     else:
                         # Static weight if scheduling is disabled
-                        lambda_cross = clip_side_weight(self.config, indices, self.config['CLIP_confidence_loss'])
+                        lambda_cross = clip_side_weight(self.config, indices, self.config['CLIP_confidence_loss'], side)
                     if clip_grad_mode != 'legacy' and torch.is_tensor(lambda_cross):   # B01: lambda(t) is a scalar
                         lambda_cross = lambda_cross.detach()
 
@@ -443,7 +461,7 @@ class ClosureMixin:
                         z_txt, z_fused, dim=-1).mean()
                     
                     # Apply to current modality based on indices
-                    clip_confidence_loss = clip_confidence_loss_img if 'img' in indices else clip_confidence_loss_txt
+                    clip_confidence_loss = clip_confidence_loss_img if img_side else clip_confidence_loss_txt
                     
                     rec_loss += lambda_cross * clip_confidence_loss
                     

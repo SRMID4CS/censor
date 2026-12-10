@@ -49,10 +49,15 @@ CLIP_GRAD_MODES = ("full", "image", "legacy")
 # `text_metrics` (B16): BLEU / ROUGE on the raw strings incl. [CLS] / [SEP] / [PAD], see src/pipeline/text_metrics.py.
 # `text_convergence` (B40): one length / exact-match record shared by the restarts, GAN-free only, every 50 iterations,
 # see src/attack/text_convergence.py.
+# `patch_prior_form` (B53): the pre-fix patch prior summed SQUARED boundary differences; GradViT's Eq. 8 (default now)
+# sums the l2 norm per boundary, see src/attack/priors.py.
+# `patch_prior_vit_only` (B52): the pre-fix run loop applied the patch prior to victims without patches (ResNet image
+# path) with the name-rule patch size (8 for `mome_resnet18_full`); the run loop now switches it off there.
 LEGACY_PINS = {"CLIP_grad_mode": "legacy", "joint_shared_recon": False, "deterministic": False, "project": False,
                "norm_from_victim": False, "metrics_pixel_space": False, "match_reachable_only": False,
                "image_norm_from_input": False, "early_stop": "none",
-               "text_metrics": "legacy", "text_convergence": "legacy"}
+               "text_metrics": "legacy", "text_convergence": "legacy",
+               "patch_prior_form": "squared", "patch_prior_vit_only": False}
 
 # B10: the values `CLIP_confidence_schedule` / `CLIP_conf_shed_decay` accept (src/attack/closure.py); anything else is
 # rejected at startup (src/config/validate.py) and in the closure (it used to fall back to global_avg / exponential).

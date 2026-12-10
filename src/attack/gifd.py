@@ -241,7 +241,8 @@ class GIFDMixin:
                 self.dummy_z = dummy_z[trial]
 
 
-                closure = self._gradient_closure(optimizer, _x[trial], self.input_data, labels_opt, losses, indices=self.config['indices'], modality=self.modality)
+                closure = self._gradient_closure(optimizer, _x[trial], self.input_data, labels_opt, losses, indices=self.config['indices'], modality=self.modality,
+                                                 side=self.modality if self.modality in ('img', 'txt') else None)   # B46
                 rec_loss = closure()
 
                 optimizer.step()

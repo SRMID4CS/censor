@@ -276,7 +276,7 @@ class JointMixin:
                     if m.steps >= txt_cap:
                         m.stop('budget')
                         return None
-                    text_closure = self._gradient_closure(text_optimizer, _x[trial].detach(), self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality)
+                    text_closure = self._gradient_closure(text_optimizer, _x[trial].detach(), self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality, side='txt')
                     loss = text_closure()
                     text_optimizer.step()
                     if es.observe(self, trial, 'txt', lambda: labels_opt.detach().clone(), layer=index):
@@ -328,7 +328,7 @@ class JointMixin:
                 text_optimizer.zero_grad()
                 self.dummy_z = dummy_z[trial]
 
-                closure = self._gradient_closure(optimizer, _x[trial], self.input_data, labels_opt.detach(), losses, indices=self.config['img_indices'], modality=self.modality)
+                closure = self._gradient_closure(optimizer, _x[trial], self.input_data, labels_opt.detach(), losses, indices=self.config['img_indices'], modality=self.modality, side='img')
                 rec_loss = closure()
 
                 optimizer.step()
@@ -370,7 +370,7 @@ class JointMixin:
                 # B07: running text step count; `<` gives exactly txt_max_iterations steps (legacy `>=` gave one more)
                 if txt_done + current_step < self.txt_max_iterations and self.config['txt_recon_method'] == 'GAN_free':
                     img_for_text = _x[trial].detach() if shared_recon else img_for_text_opt
-                    text_closure = self._gradient_closure(text_optimizer, img_for_text, self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality)
+                    text_closure = self._gradient_closure(text_optimizer, img_for_text, self.input_data, labels_opt, text_losses, indices=self.config['txt_indices'], modality=self.modality, side='txt')
                     text_rec_loss = text_closure()
 
                     text_optimizer.step()
@@ -524,7 +524,7 @@ class JointMixin:
                     es = self._es   # B38 (None = the pre-B38 loop): a stopped side is frozen, the other goes on
                     if self.config['img_recon_method'] == 'GAN_free' and iteration < self.img_max_iterations and (es is None or not es.mon[trial]['img'].stopped):
                         txt_for_img = x_t_hat_to_opt[trial].detach() if shared_recon else x_t_hat_to_opt[trial]
-                        image_closure = self._gradient_closure(image_optimizer[trial], x_i_hat_to_opt[trial], self.input_data, txt_for_img, image_losses, indices=self.config.get('img_indices'), modality='img')
+                        image_closure = self._gradient_closure(image_optimizer[trial], x_i_hat_to_opt[trial], self.input_data, txt_for_img, image_losses, indices=self.config.get('img_indices'), modality='img', side='img')
                         image_rec_loss = image_optimizer[trial].step(image_closure)
                         image_rec_loss = image_rec_loss.item()
                         if es is not None:   # snapshot = the image as returned had the run ended at this step
@@ -537,7 +537,7 @@ class JointMixin:
 
                     if self.config['txt_recon_method'] == 'GAN_free' and iteration < self.txt_max_iterations and (es is None or not es.mon[trial]['txt'].stopped):
                         img_for_txt = x_i_hat_to_opt[trial].detach() if shared_recon else x_i_hat_to_opt[trial]
-                        text_closure = self._gradient_closure(text_optimizer[trial], img_for_txt, self.input_data, x_t_hat_to_opt[trial], text_losses, indices=self.config.get('txt_indices'), modality='txt')
+                        text_closure = self._gradient_closure(text_optimizer[trial], img_for_txt, self.input_data, x_t_hat_to_opt[trial], text_losses, indices=self.config.get('txt_indices'), modality='txt', side='txt')
                         text_rec_loss = text_optimizer[trial].step(text_closure)
                         text_rec_loss = text_rec_loss.item()
                         if es is not None:

@@ -103,6 +103,7 @@ class RunRecords:
         self.config_path: str | None = None
         self.notes: dict[str, Any] = {}
         self.targets: list[dict[str, Any]] = []
+        self.true_gradients: list[dict[str, Any]] = []      # V4: sha256 + norm of the true gradient per target
         self.started_at = _now()
         self._t0 = time.time()
         self._finished = False
@@ -135,10 +136,17 @@ class RunRecords:
                              "target_ids": [int(t) for t in target_ids]})
         self._write_targets()
 
+    def add_true_gradient(self, epoch: int, target_id: Any, sha256: str, norm: float) -> None:
+        """V4 (prep_experiments): the observed true gradient's fingerprint per attacked target (before any defence)."""
+        self.true_gradients.append({"epoch": int(epoch), "target_id": target_id if isinstance(target_id, list)
+                                    else int(target_id), "sha256": sha256, "norm": float(norm)})
+        self._write_targets()
+
     def _write_targets(self) -> None:
         if self.run_dir is not None:
             self._safe("target_selection.json", _write_json, self.run_dir / "target_selection.json",
-                       {"schema_version": SCHEMA_VERSION, "selections": self.targets})
+                       {"schema_version": SCHEMA_VERSION, "selections": self.targets,
+                        "true_gradients": self.true_gradients})
 
     def finish(self, exc: BaseException | None) -> None:
         """Write runtime_report.json; called once from the run loop's `finally`."""

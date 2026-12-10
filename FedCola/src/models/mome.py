@@ -1594,6 +1594,33 @@ def mome_resnet18_full(pretrained, args, **kwargs):
 
 
 @register_model
+def mome_resnet18_full_depth6(pretrained, args, **kwargs):
+    """ResNet counterpart of FedCola-d6 (prep_experiments D1, owner 2026-12-10): ResNet-18 end-to-end on the image path
+    (no image transformer blocks, as mome_resnet18_full) + the d6 text path (6 blocks, embed_dim 384, 6 heads, shared
+    final norm), so only the image encoder differs from mome_small_patch16_depth6. mome_resnet18_full keeps depth=12."""
+    kwargs['use_resnet'] = False
+    kwargs['full_resnet'] = True
+    kwargs['resnet_type'] = 'resnet18'
+    kwargs['pretrained'] = pretrained
+
+    model = ModalityAgnosticTransformer(
+        img_size=224, patch_size=16, embed_dim=384, depth=6, num_heads=6,
+        vocab_size=args.vocab_size, max_text_len=args.seq_len,
+        drop_path_rate=args.dropout, shared_param=args.shared_param,
+        share_scope=args.share_scope, colearn_param=args.colearn_param,
+        freeze_bert_embeddings=args.freeze_bert_embeddings,
+        freeze_patch_embeddings=getattr(args, 'freeze_resnet', False),
+        **kwargs
+    )
+    model.sync_shared_weights()
+    if pretrained:
+        print("INFO: Using ImageNet pretrained ResNet-18 backbone (FULL mode - no transformers, depth 6 text path)")
+    else:
+        print("INFO: Using random initialization for full ResNet-18 (depth 6 text path)")
+    return model
+
+
+@register_model
 def mome_resnet34_full(pretrained, args, **kwargs):
     """Full: ResNet-34 end-to-end (NO transformer blocks for images)"""
     kwargs['use_resnet'] = False

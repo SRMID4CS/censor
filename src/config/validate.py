@@ -81,4 +81,9 @@ def validate_legacy_cfg(flat: dict[str, Any]) -> dict[str, Any]:
                             ("text_convergence", TEXT_CONVERGENCE_MODES, "B40")):
         if key in flat and flat[key] not in modes:
             raise ValueError(f"{key}={flat[key]!r} is not one of {modes} (ledger {bug})")
+    from src.attack.priors import PATCH_PRIOR_FORMS
+    if flat.get("patch_prior_form", "gradvit") not in PATCH_PRIOR_FORMS:          # B53
+        raise ValueError(f"patch_prior_form={flat['patch_prior_form']!r} is not one of {PATCH_PRIOR_FORMS} (ledger B53)")
+    if "patch_prior_vit_only" in flat and not isinstance(flat["patch_prior_vit_only"], bool):   # B52
+        raise ValueError(f"patch_prior_vit_only={flat['patch_prior_vit_only']!r} must be true or false (ledger B52)")
     return flat

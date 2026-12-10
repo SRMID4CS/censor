@@ -1,0 +1,7 @@
+# model = resnet18_full_d6 — the ResNet counterpart of FedCola-d6 (prep_experiments D1, owner 2026-12-10): full ResNet-18
+# image path (no image transformer blocks, no patches: the patch prior is off, B52) + the d6 text path (6 blocks, 384-d).
+# Random init (owner 2026-12-10). Used for MSGI transfer (X05-X07) and the architecture-robustness check (X18).
+name: resnet18_full_d6
+cli:
+  --model_name: mome_resnet18_full_depth6
+  --pretrained: false

@@ -2,7 +2,7 @@
 #
 # Orthogonal groups, each owning its own keys (src/config/legacy.py enforces one owner per key):
 #   paths=   local_wsl | aws_g6                      data / output roots (env vars CENSOR_DATA_ROOT, CENSOR_OUTPUT_ROOT)
-#   model=   fedcola_d6 | fedcola_d12 | resnet18_full                       the victim
+#   model=   fedcola_d6 | fedcola_d12 | resnet18_full | resnet18_full_d6     the victim
 #   targets= cifar100_mm | coco_mm | flickr30k_mm | cifar100_img | coco_txt  client type, dataset, attacked ids, seq_len
 #   attack=  ig | ig_mmgia | gifd | gifd_mmgia | cwf | cwsf | cxgia | msgi   the method (paper presets)
 #            base_*                                                          the committed floors they derive from

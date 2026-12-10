@@ -132,6 +132,8 @@ PHASE2_CHANGED = {
     ("GradientReconstructor", "choose_optimal"): "B40 records the chosen restart (tests/attack/test_text_convergence.py)",
     ("MultimodalJointGradientReconstructor", "choose_optimal"): "B40 records the chosen restart",
     ("FedAvgReconstructor", "choose_optimal"): "B40 records the chosen restart (inherited; FedAvg itself untouched, D4)",
+    ("GradientReconstructor", "invert_biggan"): "B46 explicit CLIP closure side (tests/attack/test_phase_a.py)",
+    ("FedAvgReconstructor", "invert_biggan"): "B46 explicit CLIP closure side (inherited; FedAvg itself untouched, D4)",
 }
 # Phase-2 additions to module constants (the frozen value plus exactly these keys).
 PHASE2_CONSTANT_ADDITIONS = {"DEFAULT_CONFIG": {"CLIP_grad_mode": "full", "CLIP_text_tau": "auto",
@@ -141,7 +143,8 @@ PHASE2_CONSTANT_ADDITIONS = {"DEFAULT_CONFIG": {"CLIP_grad_mode": "full", "CLIP_
                                                 "early_stop_conf_txt": 0.995, "early_stop_patience": 50,
                                                 "early_stop_window": 1000, "early_stop_delta": 0.01,
                                                 "early_stop_img_plateau": False, "early_stop_gan_txt_plateau": False,
-                                                "text_convergence": "reported"}}
+                                                "text_convergence": "reported",
+                                                "patch_prior_form": "gradvit"}}   # B53
 
 
 @pytest.mark.parametrize("cls_name,meth", [

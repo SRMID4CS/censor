@@ -24,4 +24,6 @@ override:
   _add_early_stop: 'none'          # B38: the pre-fix loops (full budget, no monitoring)
   _add_text_metrics: 'legacy'      # B16: BLEU / ROUGE on the raw strings ([CLS] / [SEP] / [PAD] included)
   _add_text_convergence: 'legacy'  # B40: one shared record, GAN-free only, every 50 iterations
+  _add_patch_prior_form: 'squared' # B53: the pre-fix squared boundary differences (GradViT form is the default)
+  _add_patch_prior_vit_only: false # B52: the pre-fix loop applied the patch prior to ResNet victims too
   _add_project: false            # B36: the reconstructor default before Phase 2 (key absent from this floor)

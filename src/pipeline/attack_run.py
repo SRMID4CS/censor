@@ -67,7 +67,7 @@ from transformers import BertTokenizer
 import evaluate
 
 # Phase-1 step 4: geometry read from the victim/generator + preflight gates (pure reads, no RNG)
-from src.models.resolve import resolve_patch_size, resolve_txt_shape
+from src.models.resolve import has_image_path, image_patch_embed, resolve_patch_size, resolve_txt_shape
 from src.attack.gates import (assert_batch_size_one, assert_generator_geometry, assert_subsets_nonempty,
                               assert_victim_input_size)
 # Phase-1 step 5: additive run records (new files in the run dir only; pure writes, no RNG)
@@ -205,6 +205,36 @@ def run(args, variant='joint', hydra=None):
         records.finish(error)
 
 
+def gate_patch_prior(model, config, logger):
+    """Ledger B52 (owner 2026-12-10): the patch prior penalises jumps at the victim's PATCH boundaries, so it only applies
+    to a victim with a ViT patch embedding. A ResNet image path has none; the pre-fix loop still applied the prior there
+    with the name-rule patch size (8 for `mome_resnet18_full`). `patch_prior_vit_only: false` = the pre-fix behaviour
+    (LEGACY_PINS). Pure attribute reads; no tensor op, no RNG draw."""
+    if (config.get('patch_prior_vit_only', True) and config.get('patch_prior', 0) > 0
+            and image_patch_embed(model) is None and has_image_path(model)):
+        logger.info(f"[gate] patch prior OFF: the victim has no patch embedding (ResNet image path); patch_prior "
+                    f"{config['patch_prior']} -> 0 (ledger B52)")
+        config['patch_prior'] = 0
+    else:
+        logger.info(f"[gate] patch prior {config.get('patch_prior')} (form {config.get('patch_prior_form', 'gradvit')}, "
+                    f"vit_only {config.get('patch_prior_vit_only', True)})")
+
+
+def true_gradient_fingerprint(input_gradient):
+    """V4 (prep_experiments): sha256 of the observed true gradient (float32 bytes of every parameter gradient, in
+    model.parameters() order, BEFORE any defence) and its l2 norm. Bitwise, so equal only on the same GPU type and
+    code; across GPU types compare the norm. Read only: no RNG, the tensors are not modified."""
+    import hashlib
+    h = hashlib.sha256()
+    sq = 0.0
+    with torch.no_grad():
+        for g in input_gradient:
+            t = g.detach().to(torch.float32).contiguous().cpu()
+            h.update(t.numpy().tobytes())
+            sq += float(t.double().pow(2).sum())
+    return h.hexdigest(), sq ** 0.5
+
+
 def _apply_determinism(config, logger):
     """B33 (Phase 2): flat key `deterministic` (default True) makes GPU runs repeatable where PyTorch can.
 
@@ -279,6 +309,7 @@ def _run(args, variant, records):
 
     # Step 4: read from the victim; equals the old --model_name substring rule on every current config
     args.patch_size = resolve_patch_size(model, args.model_name, logger)
+    gate_patch_prior(model, config, logger)   # B52: no patch prior on a victim without patches (ResNet image path)
     assert_batch_size_one(config, logger)
     assert_subsets_nonempty(model, config, variant, logger)
 
@@ -652,6 +683,8 @@ def _run(args, variant, records):
                     input_gradient = [g if g is not None else torch.zeros_like(p) for g, p in zip(input_gradient, model.parameters())]
                 else:  # run_mm_rec.py
                     input_gradient = torch.autograd.grad(target_loss, model.parameters())
+
+                records.add_true_gradient(epoch, target_id, *true_gradient_fingerprint(input_gradient))   # V4
 
                 # compute the input_gradient norm
                 if variant == 'joint':
