@@ -60,7 +60,8 @@ machines:
     data_root: ~/censor_data/        # home only; quota 100 GB per user (env ~6 GB, assets 2.6 GB, data 0.5 GB, runs)
     output_root: ~/censor_runs
     assets: ~/censor_assets
-    ssh_host: OWNER                  # your ~/.ssh/config alias for the login node (needs RMIT VPN / MyDesktop)
+    ssh_host: none                   # no ssh route from the personal laptop (only the school laptop has the VPN):
+                                     # results travel as export_results.py archives (scp from PowerShell), code via git
     repo: ~/censor
     paths_preset: cluster
     internet: OWNER                  # unverified: bash scripts/setup/cluster_checks.sh (login node + one srun)

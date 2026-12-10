@@ -1,6 +1,8 @@
 """Per-cell statistics and paired tests for one experiment (prep_experiments B8).
 
     python scripts/exp/aggregate.py --exp S0          # -> results/agg/S0_cells.csv, results/agg/S0_compare.csv
+    python scripts/exp/aggregate.py --exp S0 --registry results/registry_cyberserver1.csv --out-dir results/agg_local
+                                                      # ON the cluster: a quick look at its own runs (untracked output)
 
 cells:    per cell (one combination of axis levels): n targets, mean, sd and a bootstrap 95 % CI (2000 resamples,
           seed 0) of each metric; GPU types and code versions present.
@@ -35,12 +37,12 @@ def boot_ci(x: np.ndarray, n: int = 2000, seed: int = 0) -> tuple[float, float]:
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
 
 
-def load(xid: str) -> tuple[dict, pd.DataFrame]:
+def load(xid: str, reg_path: Path | None = None) -> tuple[dict, pd.DataFrame]:
     d = common.load_def(xid)
     man = pd.DataFrame(common.read_manifest(xid))
-    reg_path = common.RESULTS / "registry.csv"
+    reg_path = reg_path or common.RESULTS / "registry.csv"
     if not reg_path.exists():
-        sys.exit("results/registry.csv missing: run scripts/exp/sync_back.sh <machine> (it runs collect.py)")
+        sys.exit(f"{reg_path} missing: import / sync results first (import_results.py or sync_back.sh run collect.py)")
     reg = pd.read_csv(reg_path)
     df = man[["run_key", "cell", "target_id", "seed"]].merge(reg.drop(columns=["target_id", "seed", "cell"]),
                                                             on="run_key", how="inner")
@@ -112,15 +114,17 @@ def compare(d: dict, df: pd.DataFrame) -> pd.DataFrame:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--exp", required=True)
+    ap.add_argument("--registry", type=Path, help="default results/registry.csv")
+    ap.add_argument("--out-dir", type=Path, help="default results/agg")
     a = ap.parse_args()
-    d, df = load(a.exp)
+    d, df = load(a.exp, a.registry)
     if df.empty:
         sys.exit(f"[aggregate] no finished jobs of {a.exp} in results/registry.csv")
-    od = common.RESULTS / "agg"; od.mkdir(parents=True, exist_ok=True)
+    od = a.out_dir or common.RESULTS / "agg"; od.mkdir(parents=True, exist_ok=True)
     c = cells(d, df); c.to_csv(od / f"{a.exp}_cells.csv", index=False)
     k = compare(d, df); k.to_csv(od / f"{a.exp}_compare.csv", index=False)
-    print(f"[aggregate] {a.exp}: {len(df)} jobs in {len(c)} cells -> results/agg/{a.exp}_cells.csv; "
-          f"{len(k)} paired comparisons -> results/agg/{a.exp}_compare.csv")
+    print(f"[aggregate] {a.exp}: {len(df)} jobs in {len(c)} cells -> {od}/{a.exp}_cells.csv; "
+          f"{len(k)} paired comparisons -> {od}/{a.exp}_compare.csv")
     show = [x for x in list(d.get("axes", {})) + ["n", "lpips_vgg_mean", "lpips_vgg_sd", "psnr_mean", "ssim_mean"]]
     with pd.option_context("display.width", 200, "display.max_rows", 200):
         print(c[show].round(4).to_string(index=False))

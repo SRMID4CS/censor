@@ -179,6 +179,10 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   laptop` → `bash scripts/exp/sync_back.sh laptop --exp S0` → `aggregate.py --exp S0` → `tables.py --table VIII
   --exp S0`. Setup per machine: `scripts/setup/{setup_env,fetch_assets,fetch_data}.sh`; before a manual run:
   `export CENSOR_ASSETS=…; source scripts/setup/env.sh`.
+- Cluster ↔ personal laptop (no ssh route; owner 2026-12-10): on the cluster `python scripts/exp/export_results.py
+  --machine cyberserver1 [--exp X]` → school laptop PowerShell `scp <you>@cyberserver1head.csit.local:censor_export/<archive>
+  $HOME\Downloads\` → personal laptop `python scripts/exp/import_results.py <archive>`. Quick look on the cluster:
+  `collect.py --local cyberserver1` + `aggregate.py --exp X --registry results/registry_cyberserver1.csv --out-dir results/agg_local`.
 - `python -m pytest tests -q` → 438 passed, 16 skipped (prep Phase A `tests/attack/test_phase_a.py`; the 2 new skips are `invert_biggan`, changed on purpose for B46; T1 DCBA, T2 adapter equality, T3/T4 resolvers +
   gates, T5 adapter/validate, T6 run records, T7 reconstructor split — the 14 skips are the methods Phase 2 changes on
   purpose, T8 floors, T9 paper presets, golden tooling, B01 `tests/attack/test_clip_grad.py`, B11/B10 `tests/attack/test_reachable.py`, B12 `tests/attack/test_image_norm.py`, B38 `tests/attack/test_early_stop.py`, B14 / B16 `tests/pipeline/test_save_to_table.py` / `test_text_metrics.py`, B40 `tests/attack/test_text_convergence.py`).

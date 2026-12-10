@@ -120,8 +120,8 @@ def test_tb5_aggregate():
 
 def test_tb6_machine_profiles():
     assert common.machine("laptop", need=("output_root",))["scheduler"] == "none"
-    with pytest.raises(ValueError, match="ssh_host"):
-        common.machine("cyberserver1", need=("ssh_host",))
+    with pytest.raises(ValueError, match="data_root"):
+        common.machine("aws_g4", need=("data_root",))
     with pytest.raises(KeyError):
         common.machine("nope")
 
@@ -165,3 +165,49 @@ def test_tb7_make_slurm_refuses_above_caps(tmp_path, monkeypatch):
         _make_slurm(tmp_path, monkeypatch, _slurm_prof(mem_gb=64))
     with pytest.raises(SystemExit, match="not in the cl qos_caps"):
         _make_slurm(tmp_path, monkeypatch, _slurm_prof(), "--qos", "job_array")
+
+
+def _fake_run(runs: Path, key: str, state: str, lpips: float):
+    d = runs / key
+    (d / "export").mkdir(parents=True, exist_ok=True)
+    common.write_marker(d, state)
+    (d / "job.json").write_text("{}")
+    (d / "export" / "result.json").write_text(json.dumps({"lpips": lpips}))
+    (d / "out").mkdir(exist_ok=True); (d / "out" / "big.bin").write_bytes(b"x" * 100)   # must NOT be exported
+
+
+def test_tb8_export_import_roundtrip(tmp_path, monkeypatch):
+    import export_results, import_results
+    runs = tmp_path / "cluster" / "runs"
+    k1, k2, k3 = "a" * 16, "b" * 16, "c" * 16
+    _fake_run(runs, k1, "DONE", 0.5); _fake_run(runs, k2, "RUNNING", 0.0); _fake_run(runs, k3, "FAILED", 0.0)
+    monkeypatch.setattr(common, "machine", lambda name, need=(): {"name": "cl", "output_root": str(tmp_path / "cluster")})
+    monkeypatch.setattr(common, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(sys, "argv", ["x", "--machine", "cl", "--out", str(tmp_path / "exp")])
+    export_results.main()
+    arch = next((tmp_path / "exp").glob("cl_*.tar.gz"))
+    import tarfile
+    names = tarfile.open(arch).getnames()
+    assert f"cl/runs/{k1}/export/result.json" in names and not any("out/" in n for n in names)
+    # local copy of k2 is already DONE: an archive saying RUNNING must not downgrade it
+    _fake_run(tmp_path / "results" / "runs" / "cl", k2, "DONE", 0.7)
+    monkeypatch.setattr(sys, "argv", ["x", str(arch), "--no-collect"])
+    import_results.main()
+    dest = tmp_path / "results" / "runs" / "cl"
+    assert common.state(dest / k1, 24) == "done" and common.state(dest / k3, 24) == "failed"
+    assert common.state(dest / k2, 24) == "done"
+    assert json.loads((dest / k2 / "export" / "result.json").read_text())["lpips"] == 0.7
+    import_results.main()                                                   # same archive again: no change
+    assert common.state(dest / k1, 24) == "done"
+
+
+def test_tb8_import_refuses_unexpected_paths(tmp_path, monkeypatch):
+    import import_results, tarfile, io
+    arch = tmp_path / "bad.tar.gz"
+    with tarfile.open(arch, "w:gz") as t:
+        data = b"x"; info = tarfile.TarInfo("cl/../../etc/passwd"); info.size = 1; t.addfile(info, io.BytesIO(data))
+    monkeypatch.setattr(common, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(sys, "argv", ["x", str(arch), "--no-collect"])
+    with pytest.raises(SystemExit, match="REFUSED"):
+        import_results.main()
+    assert not (tmp_path / "results").exists()

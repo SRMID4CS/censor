@@ -16,6 +16,10 @@ PY=${PY:-python}
 read -r HOST OUT < <("$PY" -c "
 import sys; sys.path.insert(0, 'scripts/exp'); import common
 p = common.machine('$M', need=('ssh_host', 'output_root')); print(p['ssh_host'], p['output_root'])")
+if [ "$HOST" = none ]; then
+  echo "[sync_back] $M has no ssh route from here: on $M run  python scripts/exp/export_results.py --machine $M [--exp X],"
+  echo "            copy the archive over, then  python scripts/exp/import_results.py <archive>"; exit 1
+fi
 SRC="$OUT/runs/"; [ "$HOST" = local ] || SRC="$HOST:$OUT/runs/"
 DEST="results/runs/$M/"; mkdir -p "$DEST" results/env_lock
 FILTER=(--include='*/' --include='DONE' --include='FAILED' --include='RUNNING' --include='job.json' --include='export/***' --exclude='*')

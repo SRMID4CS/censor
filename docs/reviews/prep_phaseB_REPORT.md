@@ -37,28 +37,52 @@ with an explicit `--qos`; 100 GB home quota. The profile (`configs/machines.yaml
 `make_slurm.py` requests 1 GPU, 8 CPU, 32 GB, 23:30 h per array task under `low_gpu` (2 attacks packed on the GPU),
 throttles the array to 1 task at a time (1 GPU per user), and refuses any request above the QoS caps.
 
-```bash
-# your machine: push the commit the cluster should run (sync_code.sh never pushes)
-git push origin vm-alpha-FedCola
-# LOGIN node (setup + submit only; nothing heavy here)
-git clone <repo url> ~/censor && cd ~/censor && git checkout <commit>
-bash scripts/setup/cluster_checks.sh 2>&1 | tee cluster_checks.txt     # §7 of the access doc: conda, internet, nodes, quota (+1 short srun)
-# no conda?  wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh && bash Miniconda3-latest-Linux-x86_64.sh -b -p ~/miniconda3
-bash scripts/setup/setup_env.sh --spec cu12                            # ~6 GB in ~/miniconda3/envs/censor; CPU self-test here
-srun --partition=cybersecurity --qos=low_gpu --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:10:00 \
-     ~/miniconda3/envs/censor/bin/python scripts/setup/selftest.py   # the GPU self-test on the A40 node
-conda activate censor
-bash scripts/setup/fetch_assets.sh --to ~/censor_assets                # 2.6 GB; ends with an OFFLINE self-test
-bash scripts/setup/fetch_data.sh --root ~/censor_data/                 # 0.5 GB; ends with "checksums OK"
-#   same files as the laptop?  scp the laptop's data/data_checksums.sha256 over as ~/checksums.laptop, then
-bash scripts/setup/fetch_data.sh --root ~/censor_data/ --verify-only --against ~/checksums.laptop
-# then (in this repo): set ssh_host for cyberserver1 in configs/machines.yaml, commit + push, git pull on the cluster
-python scripts/exp/plan.py --exp S0                                    # login node: a config compose, seconds
-python scripts/exp/make_slurm.py --exp S0 --machine cyberserver1 && sbatch slurm/S0_cyberserver1.sbatch
-squeue -u $USER; python scripts/exp/status.py --exp S0 --machine cyberserver1
-# your machine
-bash scripts/exp/sync_back.sh cyberserver1 --exp S0 && python scripts/exp/aggregate.py --exp S0
+Three machines (owner 2026-12-10): the **personal laptop** (RTX 5070 Ti, WSL: code, planning, local runs, final
+aggregation, `git push`; no VPN, so it never reaches the cluster); the **school laptop** (Windows + VPN, PowerShell
+only, no `.sh`): only Windows' built-in `ssh` / `scp`, typed as one-liners; the **cluster** (Linux: every script runs
+there). Code travels by git, results by one archive per export.
+
+```text
+PERSONAL LAPTOP (WSL)                     SCHOOL LAPTOP (PowerShell, VPN)            CYBERSERVER1 login node (bash)
+git push origin vm-alpha-FedCola   --->   ssh <you>@cyberserver1head.csit.local --> git pull; plan / make_slurm / sbatch
+                                                                                     ... jobs run ...
+                                                                                     python scripts/exp/export_results.py ...
+import_results.py <archive>   <---  move file  <---  scp <you>@...:censor_export/<archive> $HOME\Downloads\
+aggregate.py / tables.py
 ```
+
+**One time, on the cluster** (from the school laptop: `ssh <you>@cyberserver1head.csit.local`, then type):
+```bash
+git clone https://github.com/SRMID4CS/censor.git ~/censor && cd ~/censor && git checkout vm-alpha-FedCola
+bash scripts/setup/cluster_checks.sh 2>&1 | tee ~/cluster_checks.txt     # conda, internet, nodes, quota (+1 short srun)
+# no conda?  wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh && bash Miniconda3-latest-Linux-x86_64.sh -b -p ~/miniconda3
+bash scripts/setup/setup_env.sh --spec cu12                              # ~6 GB env; CPU self-test on the login node
+srun --partition=cybersecurity --qos=low_gpu --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:10:00 \
+     ~/miniconda3/envs/censor/bin/python scripts/setup/selftest.py     # GPU self-test on the A40 node
+eval "$(~/miniconda3/bin/conda shell.bash hook)" && conda activate censor
+bash scripts/setup/fetch_assets.sh --to ~/censor_assets                  # 2.6 GB, ends with an OFFLINE self-test
+bash scripts/setup/fetch_data.sh --root ~/censor_data/                   # 0.5 GB; then the same files as the laptop?
+bash scripts/setup/fetch_data.sh --root ~/censor_data/ --verify-only --against ~/censor/env/data_checksums.laptop.sha256
+```
+(No internet on the cluster: `fetch_assets.sh` / `fetch_data.sh` on the personal laptop, `pack_bundle.sh`, carry the
+tarball via the school laptop with `scp`, `unpack_bundle.sh` on the cluster.)
+
+**Each experiment, on the cluster** (`ssh` from the school laptop):
+```bash
+cd ~/censor && git pull && conda activate censor
+python scripts/exp/make_slurm.py --exp S0 --machine cyberserver1 && sbatch slurm/S0_cyberserver1.sbatch
+squeue -u $USER;  python scripts/exp/status.py --exp S0 --machine cyberserver1
+python scripts/exp/collect.py --local cyberserver1 && \
+python scripts/exp/aggregate.py --exp S0 --registry results/registry_cyberserver1.csv --out-dir results/agg_local   # quick look
+python scripts/exp/export_results.py --machine cyberserver1 --exp S0      # -> ~/censor_export/cyberserver1_<date>_S0.tar.gz
+```
+**School laptop, PowerShell** (one line): `scp <you>@cyberserver1head.csit.local:censor_export/<archive> $HOME\Downloads\`
+— then move the archive to the personal laptop (OneDrive / USB / e-mail).
+**Personal laptop:** `python scripts/exp/import_results.py <archive>` (merges, rebuilds `results/registry.csv`), then
+`aggregate.py --exp S0` and `tables.py --table VIII --exp S0`. The manifests (`experiments/manifests/`) are planned on the
+personal laptop and committed, so the cluster runs exactly the same run keys; the quick look on the cluster writes only
+untracked files (`results/registry_<machine>.csv`, `results/agg_local/`), so its checkout stays clean for `run_one.py`.
+
 No internet on compute nodes is fine: every job sources `scripts/setup/env.sh` (offline hubs, `$CENSOR_ASSETS`).
 Each job is one target and restarts from scratch if resubmitted (the DONE / RUNNING markers skip finished keys), so
 the 24 h limit needs no in-run checkpointing as long as one job (2 packed per task) stays < 23.5 h; S0 on the A40
@@ -66,9 +90,8 @@ gives the per-step time to check this for the full budgets (X01).
 
 ## 4. Needed from you, and one capacity flag
 
-1. `ssh_host` for cyberserver1 in `configs/machines.yaml` (your ~/.ssh/config alias for the login node); change the
-   home paths there if you want them elsewhere (default `~/censor`, `~/censor_data/`, `~/censor_runs`, `~/censor_assets`).
-2. Run §3 and send `cluster_checks.txt` + the S0 status line; I then add the machine notes to the runbook.
+1. Change the home paths for cyberserver1 in `configs/machines.yaml` if you want them elsewhere (default `~/censor`, `~/censor_data/`, `~/censor_runs`, `~/censor_assets`).
+2. Run §3 and bring back `cluster_checks.txt` (scp, like an export) + the S0 export archive; I then add the machine notes to the runbook.
 3. **Capacity (flag, decide after X01):** the QoS caps give **1 GPU at a time** (`low_gpu` / `job_array` / `lng_job`;
    2 only under `hig_gpu`, max 2 jobs). The review's estimate for X13 alone was ≈ 190 GPU-h per dataset for 10 targets
    on the laptop; at N_EVAL = 20 that is ≈ 1140 GPU-h for 3 datasets, ≈ 830 h ≈ 35 days on one GPU with 2 attacks

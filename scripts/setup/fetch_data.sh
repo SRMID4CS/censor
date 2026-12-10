@@ -27,7 +27,7 @@ if [ "$VERIFY_ONLY" = 0 ]; then
     [ -f "$ROOT/cifar-100-python.tar.gz" ] || [ ! -f "$CIFAR_FROM/cifar-100-python.tar.gz" ] || cp "$CIFAR_FROM/cifar-100-python.tar.gz" "$ROOT/"
   fi
   "$PY" -c "import sys, torchvision; [torchvision.datasets.CIFAR100(root=sys.argv[1], train=t, download=True) for t in (True, False)]" "$ROOT"
-  ( cd "$ROOT" && find coco flickr30k_images cifar-100-python -type f | LC_ALL=C sort | xargs sha256sum ) > "$ROOT/data_checksums.sha256"
+  ( cd "$ROOT" && find coco flickr30k_images cifar-100-python -type f ! -name "*~" | LC_ALL=C sort | xargs sha256sum ) > "$ROOT/data_checksums.sha256"
   for f in coco_subset.json flickr30k_subset.json train.csv test.csv; do ( cd "$ROOT" && sha256sum "$f" ) >> "$ROOT/data_checksums.sha256"; done
   echo "[data] wrote $ROOT/data_checksums.sha256 ($(wc -l < "$ROOT/data_checksums.sha256") files)"
 fi

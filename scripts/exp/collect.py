@@ -3,6 +3,8 @@ job, Excel-friendly. Reads results/runs/<machine>/<key>/export/result.json (writ
 sync_back.sh). A key finished on two machines keeps the first by machine name and is reported.
 
     python scripts/exp/collect.py
+    python scripts/exp/collect.py --local cyberserver1     # ON that machine: its own runs -> results/registry_cyberserver1.csv
+                                                           # (untracked, so the checkout stays clean for run_one.py)
 """
 from __future__ import annotations
 
@@ -23,6 +25,13 @@ COLS = ["run_key", "xids", "machine", "gpu", "target_id", "seed", "code_version"
         "attack_wall_seconds", "peak_mem_gb", "final_png", "cell"]
 
 
+def _rel(p: Path) -> str:
+    try:
+        return str(p.relative_to(common.REPO))
+    except ValueError:
+        return str(p)
+
+
 def flatten(r: dict, path: Path) -> dict:
     c, m, e, t = r["config"], r["metrics"], r["metrics_es"], r["text"]
     st = (r.get("stops") or [{}])[0]
@@ -41,7 +50,7 @@ def flatten(r: dict, path: Path) -> dict:
            "tg_sha256": r["true_gradient"].get("sha256"), "tg_norm": r["true_gradient"].get("norm"),
            "wall_seconds": r["wall_seconds"], "attack_wall_seconds": r.get("attack_wall_seconds"),
            "peak_mem_gb": r.get("peak_mem_gb"),
-           "final_png": str((path.parent.parent / r["files"]["final"]).relative_to(common.REPO)) if r["files"].get("final") else "",
+           "final_png": _rel(path.parent.parent / r["files"]["final"]) if r["files"].get("final") else "",
            "cell": json.dumps(r["cell"], sort_keys=True)}
     for k, v in r["cell"].items():
         row[f"cell.{k}"] = v
@@ -49,8 +58,18 @@ def flatten(r: dict, path: Path) -> dict:
 
 
 def main() -> None:
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--local", metavar="MACHINE", help="read this machine's own output_root/runs instead of results/runs")
+    a = ap.parse_args()
+    if a.local:
+        src = sorted(common.runs_root(common.machine(a.local, need=("output_root",))).glob("*/export/result.json"))
+        out = common.RESULTS / f"registry_{a.local}.csv"
+    else:
+        src = sorted((common.RESULTS / "runs").glob("*/*/export/result.json"))
+        out = common.RESULTS / "registry.csv"
     rows, seen = [], {}
-    for p in sorted((common.RESULTS / "runs").glob("*/*/export/result.json")):
+    for p in src:
         r = json.loads(p.read_text())
         if r["run_key"] in seen:
             print(f"[collect] {r['run_key']} also finished on {r['machine']} (kept {seen[r['run_key']]})")
@@ -58,7 +77,6 @@ def main() -> None:
         seen[r["run_key"]] = r["machine"]
         rows.append(flatten(r, p))
     cols = COLS + sorted({k for r in rows for k in r if k.startswith("cell.")})
-    out = common.RESULTS / "registry.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
