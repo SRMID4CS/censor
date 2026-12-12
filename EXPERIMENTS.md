@@ -19,7 +19,7 @@ Definitions live in `experiments/defs/<XID>.yaml`; the tools in `scripts/exp/`; 
 | Machine | Where you type | Steps |
 |---|---|---|
 | **Personal laptop** (RTX 5070 Ti, WSL `censor` env): development, local runs, aggregation | WSL bash | 1. `bash scripts/setup/setup_env.sh` (cu128 nightly spec)<br>2. `export CENSOR_ASSETS=~/censor_assets; bash scripts/setup/fetch_assets.sh --to $CENSOR_ASSETS`<br>3. `bash scripts/setup/fetch_data.sh --root /mnt/d/repos/censor/data`<br>4. before any manual run: `source scripts/setup/env.sh` |
-| **CYBERSERVER1** (Slurm, 1 GPU at a time; no route to the personal laptop) | **School laptop PowerShell**: `ssh <you>@cyberserver1head.csit.local`, then bash on the cluster | `docs/reviews/prep_phaseB_REPORT.md` §3, line by line: clone, `setup_env.sh` (the cu12 spec, self-test via `srun`), assets + data (online, or the bundle via `scp`), `cluster_checks.sh`, then S0 |
+| **CYBERSERVER1** (Slurm, 1 GPU at a time; no route to the personal laptop) | **School laptop PowerShell**: `ssh <you>@cyberserver1head.csit.local`, then bash on the cluster | `docs/CYBERSERVER1_RUNBOOK.md`, step by step: clone, `cluster_checks.sh`, `setup_env.sh` (the cu12 spec, self-test via `srun`), assets + data (online, or the bundle via `scp`), then S0 |
 | **AWS g6** (secondary; only if credits) | ssh | as the personal laptop, with `--spec cu12`; profile `aws_g6` |
 
 ## 0.1 The loop (every experiment)
@@ -68,6 +68,21 @@ saves time only in layers of ≥ `early_stop_window` steps. Server packing and M
 4. X09 / X10 at N_EVAL / 2.
 
 Every cut is an owner decision, recorded in §5.
+
+**Calibrated budget (2026-12-12, after X01 / X05 / X06).** `captures/prep/scripts/cal_cost.py`: X01 seconds per step per
+restart (laptop, 2 jobs in parallel: gifd 0.193, gifd_mmgia 0.245, cxgia 0.222, ig 0.093, ig_mmgia 0.140) × each def's
+resolved steps × restarts; keys shared with an earlier def counted once. GPU-h = sum of per-job walls ≈ 2 × wall.
+
+| XID | new keys | laptop GPU-h | XID | new keys | laptop GPU-h |
+|---|---|---|---|---|---|
+| X05R | 8 | 1 | X16P | 14 | 28 |
+| X07 | 120 | 5 | X16 | 540 | 821 |
+| X02 | 180 | 357 | X11 | 40 | 57 |
+| X13 | 210 | 304 | X08 | 105 | 53 |
+| X09 | 180 | 112 | X17 | 90 | 149 |
+| X10 | 210 | 417 | **total** | | **≈ 2 300 (≈ 1 150 h wall on one 2-job GPU)** |
+
+X02 is the critical path. Split it by dataset (cluster COCO + Flickr, laptop CIFAR) so every cell stays on one GPU type.
 
 ## 0.3 Priority / dependency diagram
 
@@ -155,6 +170,9 @@ Steps:
   5. after X06: python scripts/exp/msgi.py select --model fedcola_d6 --img-exp X05 --txt-exp X06
 Done when: `configs/msgi/selected_fedcola_d6.yaml` exists (commit it with the ranking JSON).
 Decision after: none by default (the rule picks); the owner may override with a reason in the selection file.
+Result (2026-12-12, laptop, 60/60, 2.68 GPU-h): img = **fedcola_img_block_img_emb** (mean LPIPS-VGG 0.801; emb
+0.814, def 0.816, block 0.819). Gaps are small, but block+emb is best on every dataset and never beaten per target by
+def / block (0 / 15); emb beats it on 6 / 15. Same as the paper default. Ranking: `results/msgi_selection/fedcola_d6.json`.
 
 ## X05R — Image MSGI converged reference            Priority: P1   Paper: Table V / VI footnote   Answers: R1-M1
 Why: shows the short probe ranks subsets like a converged run (rank correlation).
@@ -185,6 +203,8 @@ Steps:
   5. python scripts/exp/msgi.py select … (see X05 step 5)
 Done when: 40/40 DONE and the selection is written.
 Decision after: as X05.
+Result (2026-12-12, laptop, 40/40, 1.84 GPU-h; 10 keys shared with X05): txt = **fedcola_txt_block_txt_emb** (mean steps
+to a perfect caption 152; block 153, def 201, emb never: BLEU 0). Every other subset recovers all 10 captions.
 
 ## X07 — MSGI transfer            Priority: P1   Paper: new Table "Automated MSGI"   Answers: R1-M1
 Why: does the proxy choice hold on held-out evaluation targets?

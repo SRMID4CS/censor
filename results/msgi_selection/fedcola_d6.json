@@ -1,0 +1,61 @@
+{
+ "model": "fedcola_d6",
+ "model_name": "mome_small_patch16_depth6",
+ "registry": "/mnt/d/repos/censor/results/registry.csv",
+ "img": {
+  "exp": "X05",
+  "metric": "mean lpips_vgg",
+  "ranking": [
+   {
+    "subset": "fedcola_img_block_img_emb",
+    "score": 0.801090935866038,
+    "n": 15
+   },
+   {
+    "subset": "fedcola_img_emb",
+    "score": 0.8142788290977478,
+    "n": 15
+   },
+   {
+    "subset": "def",
+    "score": 0.816226593653361,
+    "n": 15
+   },
+   {
+    "subset": "fedcola_img_block",
+    "score": 0.8194357951482137,
+    "n": 15
+   }
+  ]
+ },
+ "txt": {
+  "exp": "X06",
+  "metric": "mean text perf_iter",
+  "ranking": [
+   {
+    "subset": "fedcola_txt_block_txt_emb",
+    "score": 152.1,
+    "n": 10
+   },
+   {
+    "subset": "fedcola_txt_block",
+    "score": 153.0,
+    "n": 10
+   },
+   {
+    "subset": "def",
+    "score": 201.4,
+    "n": 10
+   },
+   {
+    "subset": "fedcola_txt_emb",
+    "score": 1001.0,
+    "n": 10
+   }
+  ]
+ },
+ "selected": {
+  "img_indices": "fedcola_img_block_img_emb",
+  "txt_indices": "fedcola_txt_block_txt_emb"
+ }
+}

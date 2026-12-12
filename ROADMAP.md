@@ -153,7 +153,7 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   - Hardware: mixing GPU types is fine (V8 closed); record the GPU type per run.
   - N_EVAL = 20 per dataset. CENSOR is required in X16 (new module, D4). Primary cluster CYBERSERVER1; AWS secondary.
 
-- prep_experiments Phase B (run infrastructure) built 2026-12-10: `docs/reviews/prep_phaseB_REPORT.md`. Envs
+- prep_experiments Phase B (run infrastructure) built 2026-12-10 (CYBERSERVER1 steps now in `docs/CYBERSERVER1_RUNBOOK.md`): `docs/reviews/prep_phaseB_REPORT.md`. Envs
   (`env/`, `scripts/setup/setup_env.sh`), offline assets (`fetch_assets.sh`, `env.sh`), data + checksums
   (`fetch_data.sh`; B49 fixed: CIFAR root = `CENSOR_DATA_ROOT`), machine profiles (`configs/machines.yaml`,
   CYBERSERVER1 primary), experiment defs → manifests → runners → `result.json` → sync → registry → aggregate →
@@ -214,11 +214,24 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   screening on, blend kept (`ys_tau_end` 1.0), own class lr `ys_lr` 0.1 — layer-0 check (`captures/prep/classinit/lr`,
   615 steps, 2 restarts): ≤ 0.1 keeps the screened classes and the blend, 0.3 / 1.0 abandon them for one-hot other
   classes; matching loss at 0.1 within noise of the best.
+- X05 / X06, 2026-12-12 (laptop, 60 + 40 jobs, 0 failed, 2.68 + 1.84 GPU-h ≈ 154 s per job; `results/agg/X05_*`,
+  `X06_*`): `msgi.py select` (rule, pooled over datasets) → `configs/msgi/selected_fedcola_d6.yaml` =
+  **img `fedcola_img_block_img_emb`, txt `fedcola_txt_block_txt_emb`** (ranking `results/msgi_selection/fedcola_d6.json`).
+  - Image, mean LPIPS-VGG over 3 datasets × 5 proxy ids: block+emb 0.801, emb 0.814, def 0.816, block 0.819. Gaps are
+    small, but block+emb is best on every dataset and, per target, never beaten by def / block (0 / 15); emb beats it
+    on 6 / 15. It is the paper's current default.
+  - Text, mean steps to a perfect caption (budget 1 000): block+emb 152, block 153, def 201, emb never (BLEU 0).
+  - Planned with the selection: X02, X13, X16P manifests; S0 replanned at `p2y` (cluster smoke test).
+  - Calibrated-budget cost (`captures/prep/scripts/cal_cost.py`: X01 s/step × resolved steps × restarts; laptop, 2 jobs
+    in parallel, GPU-h = sum of per-job walls ≈ 2 × wall): X05R 1, X07 5, X02 357, X13 304 (new keys), X09 112, X10 417,
+    X16P 28, X16 821, X11 57, X08 53, X17 149 → **≈ 2 300 GPU-h ≈ 1 150 h wall on one 2-job GPU**. X02 is the
+    critical path (X13 / X08 / X17 need its frozen schedule; X09 / X10 / X11 / X16 need X13).
 
 ### Next tasks (ordered)
-1. Owner: decide the server-only speed items (PHASE2 report §4: packing 3–4 jobs per 24 GB GPU, MPS); cut scope
-   (EXPERIMENTS.md §0.2). Cluster: Phase B report §3 when access works.
-2. Run X05 / X06 (MSGI selection), then plan and run the calibrated defs (X02, X08–X17).
+1. Owner: decide the server-only speed items (PHASE2 report §4: packing 3–4 jobs per GPU, MPS); cut scope
+   (EXPERIMENTS.md §0.2). CYBERSERVER1: `docs/CYBERSERVER1_RUNBOOK.md` (setup → S0 → X02).
+2. X02 split by dataset (cluster: COCO + Flickr; laptop: CIFAR) so every cell stays on one GPU type; laptop first runs
+   X05R + X07 (≈ 3 h wall). Then the owner freezes `clip_schedule`, replan X13 (cxgia cells) and the later defs.
 3. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
