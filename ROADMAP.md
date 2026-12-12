@@ -210,7 +210,10 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   `result.json` → `class_init`. `CODE_VERSION p2y-2026-12-12`. GPU check (`captures/prep/classinit`, CXGIA COCO 1003,
   1 300 steps, 2 restarts): legacy freezes a blend (top class 0.7 % / 1.0 % of the mass); new freezes one class (mass
   1.0); screening 47 s per restart (≈ 3 % of a calibrated job); LPIPS 0.587 → 0.525, PSNR 5.8 → 7.8 (one target,
-  indicative only: chaos noise ≈ 0.04).
+  indicative only: chaos noise ≈ 0.04). **Owner 2026-12-12 (applied, all joint GIFD variants via phase2_defaults):**
+  screening on, blend kept (`ys_tau_end` 1.0), own class lr `ys_lr` 0.1 — layer-0 check (`captures/prep/classinit/lr`,
+  615 steps, 2 restarts): ≤ 0.1 keeps the screened classes and the blend, 0.3 / 1.0 abandon them for one-hot other
+  classes; matching loss at 0.1 within noise of the best.
 
 ### Next tasks (ordered)
 1. Owner: decide the server-only speed items (PHASE2 report §4: packing 3–4 jobs per 24 GB GPU, MPS); cut scope

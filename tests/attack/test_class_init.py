@@ -6,7 +6,8 @@ TCI3  tau_at runs 1 -> tau_end geometrically and is exactly 1 when tau_end is 1;
       the legacy softmax expression
 TCI4  screen_init on a stub reconstructor: scores every class from the restart's own z, picks distinct classes, builds
       the start logits and the report; the matching cost is called on single images with the restart's text
-TCI5  config: paper presets screen + anneal, the golden experiment keeps the legacy values, bad values are refused
+TCI5  config: paper presets screen, own class lr 0.1, blend kept (no anneal); the golden experiment keeps the legacy
+      values; bad values are refused
 """
 from __future__ import annotations
 
@@ -95,7 +96,7 @@ def test_tci5_config():
     for preset in ("cxgia", "gifd", "gifd_mmgia", "cwf", "cwsf"):
         flat, _ = to_legacy(compose_attack([f"attack={preset}", "targets=coco_mm", "model=fedcola_d6"]))
         assert flat["generative_model"] == "BigGAN" and flat["init_ys"] == "optim", preset
-        assert (flat["ys_screen"], flat["ys_screen_prob"], flat["ys_lr"], flat["ys_tau_end"]) == (True, 0.5, 0.0, 0.1)
+        assert (flat["ys_screen"], flat["ys_screen_prob"], flat["ys_lr"], flat["ys_tau_end"]) == (True, 0.5, 0.1, 1.0)
         validate_legacy_cfg(flat)
     flat, _ = to_legacy(compose_attack(["experiment=golden_G1"]))
     assert flat.get("ys_screen", False) is False and flat.get("ys_tau_end", 1.0) == 1.0

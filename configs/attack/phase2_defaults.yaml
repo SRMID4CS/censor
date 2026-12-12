@@ -58,9 +58,10 @@ flat:
   ys_screen: true              # option 1: each restart starts from its best class by gradient-matching cost (all 1000
                                # screened from the restart's own z; distinct per restart), not the shared uniform blend
   ys_screen_prob: 0.5          # softmax mass the screened class starts with (it can still move during layer 0)
-  ys_lr: 0.0                   # option 2: 0 = class logits share z's Adam group (Adam is scale-free per parameter)
-  ys_tau_end: 0.1              # option 2: class softmax temperature 1 -> 0.1 over layer 0, so ONE class (not a blend)
-                               # is frozen into the condition vector of layers 1+
+  ys_lr: 0.1                   # option 2 (owner 2026-12-12: own group): the class logits' own Adam peak lr. Layer-0
+                               # check (captures/prep/classinit/lr, CXGIA COCO 1003, 615 steps): <= 0.1 keeps the
+                               # screened class and the blend; >= 0.3 abandons the screened classes for one-hot others
+  ys_tau_end: 1.0              # owner 2026-12-12: keep the blend (no anneal); < 1 would freeze one class into layers 1+
 # F5: sensitivity multipliers on the base values (src/config/legacy.py:apply_multipliers); x1 leaves the config as is.
 #   clip -> both CLIP lambdas (image term weight and CLIP_lambda_txt), patch -> patch_prior, tv -> total_variation,
 #   alpha -> CLIP_confidence_alpha, tau -> CLIP_confidence_temp, theta_on -> clip_warmup_theta

@@ -151,8 +151,8 @@ is always randomly initialised. The attack never trains the victim (`skip_model_
 | `early_stop_window` | 500 in paper presets (owner 2026-12-12, X01) | B38 plateau window W; 500 so the GAN text stop can fire with the calibrated 615-step layers |
 | `ys_screen` | `true` in paper presets (owner 2026-12-12) | BigGAN class, joint GAN path: before layer 0 every class is scored by the gradient-matching cost of its image from the restart's own z; restart r starts from its best class not taken by an earlier restart (`src/attack/class_init.py`). DEFAULT `false` = the uniform-blend start |
 | `ys_screen_prob` | 0.5 | softmax mass the screened class starts with |
-| `ys_lr` | 0.0 | > 0: the class logits get their own Adam group (peak lr, layer `get_lr` shape); 0 = one group with z (legacy) |
-| `ys_tau_end` | 0.1 in paper presets | class softmax temperature annealed 1 → `ys_tau_end` over layer 0, so one class (not a blend) is frozen into layers 1+; DEFAULT 1 = no anneal. The screened classes and the frozen class per restart go to `class_init_<target>.json` and `result.json` → `class_init` |
+| `ys_lr` | 0.1 in paper presets (owner 2026-12-12) | > 0: the class logits get their own Adam group (peak lr, layer `get_lr` shape); DEFAULT 0 = one group with z (legacy). Layer-0 check: ≤ 0.1 keeps the screened class and the blend, ≥ 0.3 collapses to other one-hot classes |
+| `ys_tau_end` | 1.0 (blend kept, owner 2026-12-12) | < 1: class softmax temperature annealed 1 → `ys_tau_end` over layer 0, so one class (not a blend) is frozen into layers 1+. The screened classes and the frozen class per restart go to `class_init_<target>.json` and `result.json` → `class_init` |
 
 Speed settings and their measurements: `docs/reviews/speed_optimizations_PHASE2.md`; benchmark harness
 `scripts/bench/bench_speed.py`.
