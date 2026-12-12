@@ -148,6 +148,11 @@ is always randomly initialised. The attack never trains the victim (`skip_model_
 | `clip_cache` | `true` in paper presets | exact reuse of the caption's / the GAN image's CLIP embedding (`src/attack/clip_cache.py`); DEFAULT `false` |
 | `cublas_workspace_pin` | `false` in paper presets | `true` (default) pins `CUBLAS_WORKSPACE_CONFIG=:4096:8` under `deterministic`; `false` keeps cuBLAS's default workspace (1.15–1.19× on the laptop, identical metrics) |
 | `early_stop_gan_txt_plateau` | `true` in paper presets (owner 2026-12-11) | GAN path: the text stops at its own plateau while the image moves (B38). Fires only when a layer runs ≥ `early_stop_window` steps |
+| `early_stop_window` | 500 in paper presets (owner 2026-12-12, X01) | B38 plateau window W; 500 so the GAN text stop can fire with the calibrated 615-step layers |
+| `ys_screen` | `true` in paper presets (owner 2026-12-12) | BigGAN class, joint GAN path: before layer 0 every class is scored by the gradient-matching cost of its image from the restart's own z; restart r starts from its best class not taken by an earlier restart (`src/attack/class_init.py`). DEFAULT `false` = the uniform-blend start |
+| `ys_screen_prob` | 0.5 | softmax mass the screened class starts with |
+| `ys_lr` | 0.0 | > 0: the class logits get their own Adam group (peak lr, layer `get_lr` shape); 0 = one group with z (legacy) |
+| `ys_tau_end` | 0.1 in paper presets | class softmax temperature annealed 1 → `ys_tau_end` over layer 0, so one class (not a blend) is frozen into layers 1+; DEFAULT 1 = no anneal. The screened classes and the frozen class per restart go to `class_init_<target>.json` and `result.json` → `class_init` |
 
 Speed settings and their measurements: `docs/reviews/speed_optimizations_PHASE2.md`; benchmark harness
 `scripts/bench/bench_speed.py`.

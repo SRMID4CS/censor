@@ -198,12 +198,24 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   - **Found:** the GAN text plateau stop only fires in layers of ≥ `early_stop_window` (1 000) steps, so it did not
     fire at 2 600 steps.
 
+- X01, 2026-12-12 (15/15 done, 38.7 GPU-h; `results/agg/X01_*`): best-of-4 restarts pays on the GAN path
+  (0.02–0.08 LPIPS over the mean restart), not on IG (< 0.01); GAN curves are within 0.006 of their final LPIPS by
+  7 800 steps and often rise late. **Owner calibration (applied):** `configs/budget/calibrated.yaml` = GAN
+  `dcba.total` 8 000 (615 per layer), IG 8 000 / 8 000, 4 restarts everywhere; `early_stop_window` 500.
+- BigGAN class choice, 2026-12-12 (owner: options 1 + 2; `src/attack/class_init.py`, tests
+  `tests/attack/test_class_init.py`): the class was NOT random — `init_ys: optim` started every restart from the same
+  near-uniform blend of the 1000 classes, optimised in layer 0 only, the leftover blend frozen into layers 1+. Now
+  `ys_screen` (each restart starts from its best class by matching cost, distinct per restart) and `ys_tau_end` 0.1
+  (one class frozen, not a blend); `ys_lr` available, 0 in presets. Report per run: `class_init_<target>.json`,
+  `result.json` → `class_init`. `CODE_VERSION p2y-2026-12-12`. GPU check (`captures/prep/classinit`, CXGIA COCO 1003,
+  1 300 steps, 2 restarts): legacy freezes a blend (top class 0.7 % / 1.0 % of the mass); new freezes one class (mass
+  1.0); screening 47 s per restart (≈ 3 % of a calibrated job); LPIPS 0.587 → 0.525, PSNR 5.8 → 7.8 (one target,
+  indicative only: chaos noise ≈ 0.04).
+
 ### Next tasks (ordered)
-1. Owner: review / commit the speed stack; then rerun S0 on the laptop (new `CODE_VERSION`); decide the server-only
-   items (PHASE2 report §4: packing 3–4 jobs per 24 GB GPU, MPS).
-2. Owner: approve X01 (15 jobs ≈ 36 h, or ≈ 29 h at 2 in parallel); write `configs/budget/calibrated.yaml` from X01,
-   together with `early_stop_window` if the layers get shorter than 1 000 steps; cut scope (EXPERIMENTS.md §0.2).
-   Cluster: Phase B report §3 when access works.
+1. Owner: decide the server-only speed items (PHASE2 report §4: packing 3–4 jobs per 24 GB GPU, MPS); cut scope
+   (EXPERIMENTS.md §0.2). Cluster: Phase B report §3 when access works.
+2. Run X05 / X06 (MSGI selection), then plan and run the calibrated defs (X02, X08–X17).
 3. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 

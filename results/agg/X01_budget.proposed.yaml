@@ -1,0 +1,7 @@
+# PROPOSED by scripts/exp/convergence.py --exp X01; the owner edits and saves it as calibrated.yaml
+# (keep the layout of configs/budget/full.yaml; restarts 1 when best-of-N gained < delta LPIPS)
+cxgia:      [attack.flat.dcba.total=9100, attack.flat.restarts=4]   # best-of-restarts gain 0.0813
+gifd:       [attack.flat.dcba.total=7800, attack.flat.restarts=4]   # best-of-restarts gain 0.071
+gifd_mmgia: [attack.flat.dcba.total=7800, attack.flat.restarts=4]   # best-of-restarts gain 0.0626
+ig:         [attack.budget.img_max_iterations=8000, attack.budget.txt_max_iterations=8000, attack.flat.restarts=1]   # best-of-restarts gain 0.0086
+ig_mmgia:   [attack.budget.img_max_iterations=7000, attack.budget.txt_max_iterations=7000, attack.flat.restarts=1]   # best-of-restarts gain 0.0054

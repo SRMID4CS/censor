@@ -117,9 +117,22 @@ def _validate_phase_c(flat: dict[str, Any]) -> None:
             raise ValueError(f"{key}={v!r} must be an integer >= 0 (F1)")
     if "true_gradient_only" in flat and not isinstance(flat["true_gradient_only"], bool):
         raise ValueError(f"true_gradient_only={flat['true_gradient_only']!r} must be true or false (F7)")
-    for key in ("fast_closure", "clip_cache"):   # lean closure; speed Phase 2
+    for key in ("fast_closure", "clip_cache", "ys_screen"):   # lean closure; speed Phase 2; BigGAN class
         if key in flat and not isinstance(flat[key], bool):
             raise ValueError(f"{key}={flat[key]!r} must be true or false")
+    # BigGAN class (src/attack/class_init.py)
+    p = flat.get("ys_screen_prob", 0.5)
+    if not _num(p) or not 0 < p < 1:
+        raise ValueError(f"ys_screen_prob={p!r} must be a number in (0, 1)")
+    v = flat.get("ys_lr", 0.0)
+    if not _num(v) or v < 0:
+        raise ValueError(f"ys_lr={v!r} must be a number >= 0 (0 = one Adam group with z)")
+    v = flat.get("ys_tau_end", 1.0)
+    if not _num(v) or not 0 < v <= 1:
+        raise ValueError(f"ys_tau_end={v!r} must be a number in (0, 1]")
+    if (flat.get("generative_model") == "BigGAN" and flat.get("init_ys") != "optim"
+            and (flat.get("ys_screen") or flat.get("ys_lr", 0.0) > 0 or flat.get("ys_tau_end", 1.0) != 1.0)):
+        raise ValueError(f"ys_screen / ys_lr / ys_tau_end act on init_ys=optim only (init_ys={flat.get('init_ys')!r})")
     d, s = flat.get("defence", "none"), flat.get("defence_strength", 0)
     if d not in DEFENCES:
         raise ValueError(f"defence={d!r} is not one of {DEFENCES} (F7)")

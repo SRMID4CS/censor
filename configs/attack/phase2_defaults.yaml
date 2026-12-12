@@ -19,7 +19,8 @@ flat:
                                # 1 target, captures/phase2/b38_log)
   early_stop_conf_txt: 0.995   # B38 theta_txt
   early_stop_patience: 50      # B38 P: consecutive steps with C_m >= theta
-  early_stop_window: 1000      # B38 W: plateau window (steps)
+  early_stop_window: 500       # B38 W: plateau window (steps). Owner 2026-12-12 (X01): 1000 -> 500 so the GAN-path
+                               # text stop can fire with the calibrated 615-step layers (configs/budget/calibrated.yaml)
   early_stop_delta: 0.01       # B38 delta: plateau when the best matching loss improves < 1 % over W steps
   early_stop_img_plateau: false  # B38: the image runs its budget (its plateau only logged; it fires before GIFD's
                                # end-of-layer anneal and IG's lr decays)
@@ -53,6 +54,13 @@ flat:
   cublas_workspace_pin: false  # B33 determinism kept, but cuBLAS on its default workspace (no CUBLAS_WORKSPACE_CONFIG
                                # pin): 1.15-1.19x on the laptop, metrics bit-identical, runs still repeatable
   clip_cache: true             # exact reuse of the caption's / the GAN image's CLIP embedding (src/attack/clip_cache.py)
+  # --- BigGAN class (owner 2026-12-12; src/attack/class_init.py; joint GAN path, init_ys=optim) ---
+  ys_screen: true              # option 1: each restart starts from its best class by gradient-matching cost (all 1000
+                               # screened from the restart's own z; distinct per restart), not the shared uniform blend
+  ys_screen_prob: 0.5          # softmax mass the screened class starts with (it can still move during layer 0)
+  ys_lr: 0.0                   # option 2: 0 = class logits share z's Adam group (Adam is scale-free per parameter)
+  ys_tau_end: 0.1              # option 2: class softmax temperature 1 -> 0.1 over layer 0, so ONE class (not a blend)
+                               # is frozen into the condition vector of layers 1+
 # F5: sensitivity multipliers on the base values (src/config/legacy.py:apply_multipliers); x1 leaves the config as is.
 #   clip -> both CLIP lambdas (image term weight and CLIP_lambda_txt), patch -> patch_prior, tv -> total_variation,
 #   alpha -> CLIP_confidence_alpha, tau -> CLIP_confidence_temp, theta_on -> clip_warmup_theta

@@ -832,6 +832,9 @@ def _run(args, variant, records):
                 if getattr(rec_machine, 'early_stop_report', None):   # B38: steps run, convergence / plateau steps
                     with open(os.path.join(save_dir, f'early_stop_{int(tid_list[0])}.json'), 'w') as f:
                         json.dump(rec_machine.early_stop_report, f)
+                if getattr(rec_machine, 'class_init_report', None):   # BigGAN class: screening + frozen class
+                    with open(os.path.join(save_dir, f'class_init_{int(tid_list[0])}.json'), 'w') as f:
+                        json.dump(rec_machine.class_init_report, f)
             else:
                 local_gradient_steps = args.accumulation
                 local_lr = args.local_lr

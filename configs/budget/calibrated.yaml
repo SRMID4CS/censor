@@ -1,0 +1,15 @@
+# budget = calibrated: the owner's per-attack budget after X01 (2026-12-12; results/agg/X01_convergence.{csv,png},
+# X01_budget.proposed.yaml). Same layout as full.yaml; every later def with `budget: calibrated` appends these
+# overrides (scripts/exp/common.py:budget_overrides; a key the cell sets itself is not overridden).
+#   GAN path: dcba.total = 8000 -> uniform round(8000/13) = 615 steps per layer x 13 (7995 steps run).
+#   GAN-free: 8000 image / 8000 text iterations. restarts 4 everywhere (owner).
+#   Text plateau window early_stop_window = 500 (configs/attack/phase2_defaults.yaml) so the GAN-path text stop
+#   (needs layers >= W steps) can still fire with 615-step layers.
+ig:         [attack.budget.img_max_iterations=8000, attack.budget.txt_max_iterations=8000, attack.flat.restarts=4]
+ig_mmgia:   [attack.budget.img_max_iterations=8000, attack.budget.txt_max_iterations=8000, attack.flat.restarts=4]
+ig_cxgia:   [attack.budget.img_max_iterations=8000, attack.budget.txt_max_iterations=8000, attack.flat.restarts=4]
+gifd:       [attack.flat.dcba.total=8000, attack.flat.restarts=4]
+gifd_mmgia: [attack.flat.dcba.total=8000, attack.flat.restarts=4]
+cwf:        [attack.flat.dcba.total=8000, attack.flat.restarts=4]
+cwsf:       [attack.flat.dcba.total=8000, attack.flat.restarts=4]
+cxgia:      [attack.flat.dcba.total=8000, attack.flat.restarts=4]

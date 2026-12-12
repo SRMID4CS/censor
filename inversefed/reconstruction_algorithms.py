@@ -127,6 +127,10 @@ DEFAULT_CONFIG = dict(signed=False,
                       trace_eval_every=0,  # F1: + LPIPS / PSNR / CLIP sim vs the true image every N steps (0 = off)
                       fast_closure=False,  # lean matching (src/attack/fast_match.py; same terms, 1.5-1.7x); off = legacy
                       clip_cache=False,  # exact reuse of the caption / GAN-image CLIP embeddings (src/attack/clip_cache.py)
+                      ys_screen=False,  # BigGAN class: screen all classes for each restart's start (src/attack/class_init.py)
+                      ys_screen_prob=0.5,  # softmax mass the screened class starts with
+                      ys_lr=0.0,  # class logits' own Adam lr (0 = legacy: one group with z)
+                      ys_tau_end=1.0,  # class softmax temperature at the end of layer 0 (1 = legacy: no anneal)
                       patch_size=16,
                       #LR pace for training
                       lr_same_pace=False,

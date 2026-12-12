@@ -78,6 +78,8 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
     txt = _last_row(str(txt_path)) if txt_path.exists() else {}
     es_path = ep / f"early_stop_{tid}.json"
     es = json.loads(es_path.read_text()) if es_path.exists() else {}
+    ci_path = ep / f"class_init_{tid}.json"                  # BigGAN class (src/attack/class_init.py)
+    ci = json.loads(ci_path.read_text()) if ci_path.exists() else None
     exp = run_dir / "export"
     exp.mkdir(exist_ok=True)
     files = {}
@@ -116,7 +118,10 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
                    "restarts": flat.get("restarts"), "patch_prior": flat.get("patch_prior"),
                    "patch_prior_form": flat.get("patch_prior_form"), "set_seed": flat.get("set_seed"),
                    "speed": {k: flat.get(k) for k in ("fast_closure", "clip_cache", "cublas_workspace_pin",
-                                                      "early_stop_gan_txt_plateau", "deterministic")}},
+                                                      "early_stop_gan_txt_plateau", "deterministic")},
+                   "class_init": {k: flat.get(k) for k in ("init_ys", "ys_screen", "ys_screen_prob", "ys_lr",
+                                                           "ys_tau_end")}},
+        "class_init": ci,
         "true_gradient": {"sha256": tg.get("sha256"), "norm": tg.get("norm")},
         "observed_gradient_norm": dfc.get("norm_after", tg.get("norm")),
         "metrics": pick(pre), "metrics_es": pick(es_pre),

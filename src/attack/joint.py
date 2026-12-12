@@ -15,6 +15,10 @@ result entry); 'trace' only logs, 'none' = the pre-B38 loops. Rules and the GAN-
 prep Phase C (F1 / F2): before each closure call the loops set `self._step_ctx[side] = (t, T, layer, restart)`: GAN
 image t = steps of earlier layers + step, T = sum(steps); text t / T = its own step count and budget; GAN-free t =
 iteration, T = that side's max iterations. Read by clip_schedule (cosine_t, warmup_conf latch) and the trace.
+BigGAN class (owner 2026-12-12; src/attack/class_init.py): `ys_screen` picks each restart's start class by screening
+all classes on the matching cost; `ys_lr` gives the class logits their own Adam group; `ys_tau_end` anneals the class
+softmax over layer 0. `self.class_init_report` (screening + the class frozen at the end of layer 0) is written next to
+the early-stop report. DEFAULT_CONFIG = the legacy code path.
 """
 import logging
 
@@ -33,6 +37,7 @@ from utils.data_holder import DataHolder
 from utils.text_utils import (de_embed_text, get_true_length, infer_label_length_convergence,
                               infer_label_perfect_match)
 
+from src.attack import class_init
 from src.attack.constants import save_interval
 from src.attack.early_stop import converged_entry, new_run
 from src.attack.gifd import SphericalOptimizer
@@ -76,6 +81,7 @@ class JointMixin:
         # Initialize dummy_z for GAN-based reconstruction
         self.dummy_z_global = None
         self.dummy_z_io = None
+        self.class_init_report = None   # BigGAN class (src/attack/class_init.py); set on the GAN path below
 
         if self.config['img_recon_method'] == 'GAN_based':  # GAN applying
             self.init_var(None)
@@ -90,6 +96,12 @@ class JointMixin:
                 self.config['KLD'] = -1
                 self.dummy_z_io = [z.detach().clone().to(self.device).requires_grad_(True) for z in self.dummy_z_global]
                 # ans += self.inter_optimizer(self.dummy_z_io, infer_labels, -1)
+                if self.generative_model_name == 'BigGAN' and self.config['init_ys'] == 'optim':
+                    self.class_init_report = {'screen': None, 'restarts': [{} for _ in range(self.config['restarts'])]}
+                    if self.config.get('ys_screen', False):   # option 1: after init_var, so z / RNG are unchanged
+                        self.ys, self.class_init_report['screen'] = class_init.screen_init(
+                            self, self.dummy_z_io, [self.text_embeds[r] for r in range(self.config['restarts'])],
+                            self.config['img_indices'])
 
 
         if self.config['img_recon_method'] == 'GAN_free':  #GAN-free method
@@ -219,11 +231,14 @@ class JointMixin:
 
             self.G_io.start_layer = start_layer
 
+            ys_lr = self.config.get('ys_lr', 0.0)   # class_init option 2: > 0 = the class logits' own Adam group
+            ys_group = start_layer == 0 and self.config['init_ys'] == 'optim' and ys_lr > 0
             if start_layer == 0:
                 optim_param = [dummy_z[trial]]
                 if self.config['init_ys'] == 'optim':
                     self.ys[trial].requires_grad = True
-                    optim_param.append(self.ys[trial])
+                    if not ys_group:
+                        optim_param.append(self.ys[trial])
                 ps = SphericalOptimizer([dummy_z[trial]])  #pgd
                 self.count_trainable_params(G=self.G_io, z=dummy_z[0])
             else:
@@ -260,6 +275,8 @@ class JointMixin:
             logger.info(f"Total number of trainable parameters: {self.n_trainable}")
 
             optimizer = torch.optim.Adam(optim_param, lr=self.config['img_lr'])
+            if ys_group:
+                optimizer.add_param_group({'params': [self.ys[trial]], 'lr': ys_lr})
 
             if self.text_optimizers[trial] is None:
                 self.text_optimizers[trial] = torch.optim.Adam(optim_param_text, lr=self.config['txt_lr'])
@@ -312,8 +329,9 @@ class JointMixin:
             if start_layer == 0 and self.config['init_ys'] == 'optim':
                 logger.info(f"[start] ys arg max index of trial {trial}: {self.ys[trial].detach().clone().argmax(dim=1).cpu().numpy()}")
 
+            tau_end = self.config.get('ys_tau_end', 1.0)   # class_init option 2: softmax temperature over layer 0
             if run_steps == 0:   # B39: a 0-step layer only passes the current latent / ys through the generator once
-                ys_for_gen = (torch.nn.functional.softmax(self.ys[trial], dim=-1).to(self.device)
+                ys_for_gen = (class_init.class_probs(self.ys[trial], tau_end).to(self.device)
                               if start_layer == 0 and self.config['init_ys'] == 'optim' else self.ys[trial])
                 with torch.no_grad():
                     _x[trial] = self.gen_dummy_data(self.G_io, self.config['generative_model'], dummy_z[trial],
@@ -324,10 +342,12 @@ class JointMixin:
                 lr = self.get_lr(current_step / steps, learning_rate)
                 # optimizer = torch.optim.Adam([optim_param[0][select_idx]], lr=learning_rate)
                 optimizer.param_groups[0]['lr'] = lr
+                if ys_group:
+                    optimizer.param_groups[1]['lr'] = self.get_lr(current_step / steps, ys_lr)
 
                 if start_layer == 0 and self.config['init_ys'] == 'optim':
                     # make the ys a 1 -hot vector for generation
-                    ys_for_gen = torch.nn.functional.softmax(self.ys[trial], dim=-1).to(self.device)
+                    ys_for_gen = class_init.class_probs(self.ys[trial], class_init.tau_at(current_step, steps, tau_end)).to(self.device)
                 else:
                     ys_for_gen = self.ys[trial]
 
@@ -416,6 +436,8 @@ class JointMixin:
                 intermediate_out, new_ys = self.G_io(self.gen_outs[trial][-1], ys_for_gen.float(), 1)   if start_layer > 0 else self.G_io(dummy_z[trial], ys_for_gen.float(), 1)
                 self.gen_outs[trial].append(intermediate_out)
                 ys_for_log = self.ys[trial].argmax(dim=1).detach().clone().cpu().numpy()
+                if start_layer == 0 and self.class_init_report is not None:   # the class frozen into layers 1+
+                    self.class_init_report['restarts'][trial] = class_init.layer0_record(ys_for_gen)
                 self.ys[trial] = new_ys
                 self.G_io.end_layer = self.config['end_layer']
                 # self.G_io = nn.DataParallel(self.G_io)

@@ -11,5 +11,7 @@ History:
                    F7 defences, F8 DCBA removed, F9 caption ids)
   p2s-2026-12-11   speed stack (docs/speed_optimizations.md S5: one bump for the stack): fast_closure, clip_cache,
                    cublas_workspace_pin false, early_stop_gan_txt_plateau true (owner)
+  p2y-2026-12-12   BigGAN class choice (src/attack/class_init.py: ys_screen, ys_tau_end on in paper presets) and the
+                   X01 calibration (configs/budget/calibrated.yaml, early_stop_window 500) (owner)
 """
-CODE_VERSION = "p2s-2026-12-11"
+CODE_VERSION = "p2y-2026-12-12"

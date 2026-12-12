@@ -149,7 +149,9 @@ PHASE2_CONSTANT_ADDITIONS = {"DEFAULT_CONFIG": {"CLIP_grad_mode": "full", "CLIP_
                                                 "clip_warmup_rho": 0.1, "img_match_weight": 1.0,       # F2, F3
                                                 "trace_every": 0, "trace_eval_every": 0,               # F1
                                                 "fast_closure": False,                                 # lean closure
-                                                "clip_cache": False}}                                  # speed Phase 2
+                                                "clip_cache": False,                                   # speed Phase 2
+                                                "ys_screen": False, "ys_screen_prob": 0.5,             # BigGAN class
+                                                "ys_lr": 0.0, "ys_tau_end": 1.0}}                      # (class_init.py)
 
 
 @pytest.mark.parametrize("cls_name,meth", [

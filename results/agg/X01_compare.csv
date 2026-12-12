@@ -1,0 +1,4 @@
+axis,level,reference,dataset,n_pairs,lpips_vgg_diff,lpips_vgg_p,lpips_vgg_win,lpips_alex_diff,lpips_alex_p,lpips_alex_win,psnr_diff,psnr_p,psnr_win,ssim_diff,ssim_p,ssim_win,text_bleu_diff,text_bleu_p,text_bleu_win,text_rouge1_diff,text_rouge1_p,text_rouge1_win
+attack,cxgia,gifd,cifar,1,-0.060964614152908325,1.0,1.0,-0.03932368755340579,1.0,1.0,2.214292526245117,1.0,1.0,0.08079874515533447,1.0,1.0,0.0,1.0,0.0,-0.09523809523809501,1.0,0.0
+attack,cxgia,gifd,coco,1,0.029443681240081843,1.0,0.0,0.0038593411445617676,1.0,0.0,-0.038359642028808594,1.0,0.0,-0.0352272093296051,1.0,0.0,0.0,1.0,0.0,-0.22222222222222227,1.0,0.0
+attack,cxgia,gifd,flickr,1,-0.01073753833770752,1.0,1.0,-0.019894957542419434,1.0,1.0,0.23915195465087713,1.0,1.0,-0.011241078376769992,1.0,0.0,1.0,1.0,1.0,0.0625,1.0,1.0

@@ -136,6 +136,9 @@ Steps:
 Done when: 15/15 DONE; the proposal and the plot exist.
 Decision after: **owner writes `configs/budget/calibrated.yaml`** (layout of `full.yaml`; start from the proposal), then
 re-runs `plan.py --dry` on the P2–P5 defs for the real GPU-h table and cuts scope (§0.2).
+Result (2026-12-12): 15/15 done, 38.7 GPU-h. Proposal: GAN 7 800–9 100 steps × 4 restarts, IG 7 000–8 000 × 1.
+**Owner decision (applied):** GAN `dcba.total` 8 000, IG 8 000 / 8 000, 4 restarts for all, `early_stop_window` 500
+(`configs/budget/calibrated.yaml`, `configs/attack/phase2_defaults.yaml`). Cost per job vs the full budget: GAN ≈ 0.6×.
 
 ## X05 — Image MSGI probes            Priority: P1   Paper: Table V (d6); Table VI (ResNet) in the backlog   Answers: R1-M1
 Why: replace the visual-inspection subset choice with an automated proxy-LPIPS rule.
