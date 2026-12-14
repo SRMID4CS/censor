@@ -72,10 +72,11 @@ def main() -> None:
     job_h = min(float(prof.get("job_hours", 4)), hours / 4)          # assumed job length until one has finished
     conda = prof.get("conda", "~/miniconda3/bin/conda")
     nodeline = f"\n#SBATCH --nodelist={prof['nodelist']}" if prof.get("nodelist") else ""
+    acctline = f"\n#SBATCH --account={prof['account']}" if prof.get("account") else ""
     script = f"""#!/bin/bash
 #SBATCH --job-name=censor-{name}
 #SBATCH --partition={prof['partition']}
-#SBATCH --qos={qos}
+#SBATCH --qos={qos}{acctline}
 #SBATCH --gres={prof.get('gres', 'gpu:1')}
 #SBATCH --cpus-per-task={cpus}
 #SBATCH --mem={mem}G

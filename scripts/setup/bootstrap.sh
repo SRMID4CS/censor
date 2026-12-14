@@ -40,7 +40,7 @@ p = common.machine(sys.argv[1], need=("data_root", "output_root", "assets"))
 e = common.machine_env(p)
 for k in ("CENSOR_DATA_ROOT", "CENSOR_OUTPUT_ROOT", "CENSOR_ASSETS"):
     print(f"export {k}={shlex.quote(e[k])}")
-print(f"SCHED={p['scheduler']} PART={p.get('partition', '')} QOS={p.get('qos', '')}")
+print(f"SCHED={p['scheduler']} PART={p.get('partition', '')} QOS={p.get('qos', '')} ACCT={p.get('account') or ''}")
 PY
 )"
 export PY
@@ -73,7 +73,7 @@ mkdir -p "$CENSOR_OUTPUT_ROOT"
 step "6/6 GPU self-test"
 source scripts/setup/env.sh
 if [ "$SCHED" = slurm ]; then
-  srun --partition="$PART" --qos="$QOS" --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:10:00 "$PY" scripts/setup/selftest.py
+  srun ${ACCT:+--account="$ACCT"} --partition="$PART" --qos="$QOS" --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:10:00 "$PY" scripts/setup/selftest.py
 else
   "$PY" scripts/setup/selftest.py
 fi

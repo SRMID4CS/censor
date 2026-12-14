@@ -46,8 +46,9 @@ machines:
     jobs_per_gpu: 2                  # start value; measure with pack_curve.sh (8 CPU / 32 GB allow up to ~6)
     omp_threads: 2
     job_hours: 4
-    partition: cybersecurity
-    qos: low_gpu                     # default per docs/RMIT_GPU_ACCESS.md §8 (1 GPU, 8 CPU, 32G per user, 10 jobs)
+    partition: cybersecurity         # must allow the account: `scontrol show partition` -> AllowAccounts
+    account: student                 # `sacctmgr show assoc user=$USER` (owner 2026-12-14); "" = Slurm's default
+    qos: low_gpu                    # default per docs/RMIT_GPU_ACCESS.md §8 (1 GPU, 8 CPU, 32G per user, 10 jobs)
     qos_long: lng_job                # 48 h, 1 GPU, 1 job at a time
     nodelist: ""                     # e.g. cyberserver1 to pin the A40s (`sinfo -N` for names); empty = any node
     max_wall_hours: 24

@@ -13,10 +13,11 @@ say "internet from the login node"; net
 say "home quota and free space"; (quota -s 2>/dev/null || echo "no quota command"); df -h ~ | tail -1; du -sh ~ 2>/dev/null
 say "scratch / tmp candidates"; for d in /scratch /scratch/$USER /tmp /local /data; do [ -d "$d" ] && df -h "$d" | tail -1 | sed "s|^|$d: |"; done
 say "nodes and partitions"; sinfo -N -l 2>&1 | head -20
-say "my QoS"; sacctmgr -n show assoc user=$USER format=partition,qos%60 2>&1 | head
+say "partitions and who may use them"; scontrol show partition 2>&1 | grep -E "PartitionName|AllowGroups|AllowAccounts|AllowQos|State="
+say "my account and QoS"; sacctmgr -n show assoc user=$USER format=account%20,partition,qos%80 2>&1 | head
 say "QoS limits"; sacctmgr show qos format=Name%12,Priority,MaxWall,MaxTRESPU%40,MaxJobsPU,MaxSubmitPU 2>&1 | head -20
 say "queue right now"; squeue -o "%.10i %.9P %.10q %.8u %.2t %.10M %.6D %R" 2>&1 | head -20
 say "compute node (srun, low_gpu, 1 GPU, 5 min)"
-srun --partition=cybersecurity --qos=low_gpu --gres=gpu:1 --cpus-per-task=2 --mem=4G --time=00:05:00 bash -c "
+srun --account="${CENSOR_SLURM_ACCOUNT:-student}" --partition=cybersecurity --qos=low_gpu --gres=gpu:1 --cpus-per-task=2 --mem=4G --time=00:05:00 bash -c "
   echo node: \$(hostname); nvidia-smi --query-gpu=name,memory.total,compute_cap,driver_version --format=csv,noheader
   $(declare -f net); echo '--- internet from the compute node'; net" 2>&1
