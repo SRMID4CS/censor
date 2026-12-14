@@ -1,0 +1,17 @@
+{
+ "model": "fedcola_d6",
+ "subsets": [
+  "def",
+  "fedcola_img_block",
+  "fedcola_img_block_img_emb",
+  "fedcola_img_emb"
+ ],
+ "spearman_proxy_vs_eval": 1.0,
+ "spearman_probe_vs_converged": 0.8,
+ "selected": "fedcola_img_block_img_emb",
+ "selected_eval_lpips": 0.8291492442289988,
+ "paper_default": "fedcola_img_block_img_emb",
+ "default_eval_lpips": 0.8291492442289988,
+ "oracle": "fedcola_img_block_img_emb",
+ "oracle_eval_lpips": 0.8291492442289988
+}

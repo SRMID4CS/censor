@@ -188,6 +188,8 @@ Steps:
   5. read by msgi.py transfer (X07)
 Done when: 8/8 DONE.
 Decision after: none.
+Result (2026-12-12, laptop, 8/8, 1.11 GPU-h): converged (5 000 / 1 000) COCO LPIPS-VGG block+emb 0.746, def 0.753,
+emb 0.784, block 0.784 (n = 2 each). Spearman probe vs converged 0.8 (def and emb swap); same winner.
 
 ## X06 — Text MSGI            Priority: P1   Paper: Table VII   Answers: R1-M1
 Why: which text gradients recover the caption fastest.
@@ -220,6 +222,10 @@ Steps:
   5. python scripts/exp/msgi.py transfer --model fedcola_d6   → results/msgi_selection/fedcola_d6_transfer.json
 Done when: the transfer JSON exists (Spearman proxy vs eval, probe vs converged; selected vs paper default vs oracle).
 Decision after: none.
+Result (2026-12-12, laptop, 120/120, 5.25 GPU-h): the proxy choice transfers. Eval mean LPIPS-VGG pooled over 3 datasets
+× 10 eval ids: block+emb 0.829, emb 0.832, def 0.839, block 0.844 → Spearman proxy vs eval 1.0; selected = paper
+default = eval oracle (block+emb). Paired vs def: block+emb lower on every dataset (diff 0.009–0.010, Wilcoxon
+p 0.002–0.037; def wins 0–30 %). JSON: `results/msgi_selection/fedcola_d6_transfer.json`.
 
 ## X02 — CWSF schedule ablation            Priority: P2   Paper: Table XVI (extended)   Answers: R1-M3
 Why: is confidence scheduling better than simpler schedules (and the warm-up idea)? Picks the final CXGIA.

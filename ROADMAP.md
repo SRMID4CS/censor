@@ -226,12 +226,18 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
     in parallel, GPU-h = sum of per-job walls ≈ 2 × wall): X05R 1, X07 5, X02 357, X13 304 (new keys), X09 112, X10 417,
     X16P 28, X16 821, X11 57, X08 53, X17 149 → **≈ 2 300 GPU-h ≈ 1 150 h wall on one 2-job GPU**. X02 is the
     critical path (X13 / X08 / X17 need its frozen schedule; X09 / X10 / X11 / X16 need X13).
+- Laptop queue 1 + 2, 2026-12-12 (owner): S0 at `p2y` 15/15 (0.38 GPU-h; laptop speed reference for the A40), X05R 8/8
+  (1.11 GPU-h), X07 120/120 (5.25 GPU-h), 0 failed. `msgi.py transfer`: Spearman proxy vs eval 1.0, probe vs converged
+  0.8; selected = paper default = eval oracle (block+emb, eval LPIPS 0.829); paired vs def lower on all 3 datasets
+  (p ≤ 0.037). MSGI (R1-M1) is closed for d6. Note: S0 GAN jobs now take 120–150 s (were 25–30 s at `p2s`): class
+  screening costs ≈ 95 s per restart with 2 jobs on the GPU (47 s measured alone) → ≈ 6 min per calibrated GAN job
+  (4 restarts), ≈ 5 %.
 
 ### Next tasks (ordered)
 1. Owner: decide the server-only speed items (PHASE2 report §4: packing 3–4 jobs per GPU, MPS); cut scope
    (EXPERIMENTS.md §0.2). CYBERSERVER1: `docs/CYBERSERVER1_RUNBOOK.md` (setup → S0 → X02).
-2. X02 split by dataset (cluster: COCO + Flickr; laptop: CIFAR) so every cell stays on one GPU type; laptop first runs
-   X05R + X07 (≈ 3 h wall). Then the owner freezes `clip_schedule`, replan X13 (cxgia cells) and the later defs.
+2. X02 split by dataset (cluster: COCO + Flickr; laptop: CIFAR) so every cell stays on one GPU type (X05R + X07 done).
+   Then the owner freezes `clip_schedule`, replan X13 (cxgia cells) and the later defs.
 3. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
