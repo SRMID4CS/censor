@@ -19,8 +19,8 @@ Definitions live in `experiments/defs/<XID>.yaml`; the tools in `scripts/exp/`; 
 | Machine | Where you type | Steps |
 |---|---|---|
 | **Personal laptop** (RTX 5070 Ti, WSL `censor` env): development, local runs, aggregation | WSL bash | 1. `bash scripts/setup/setup_env.sh` (cu128 nightly spec)<br>2. `export CENSOR_ASSETS=~/censor_assets; bash scripts/setup/fetch_assets.sh --to $CENSOR_ASSETS`<br>3. `bash scripts/setup/fetch_data.sh --root /mnt/d/repos/censor/data`<br>4. before any manual run: `source scripts/setup/env.sh` |
-| **CYBERSERVER1** (Slurm, 1 GPU at a time; no route to the personal laptop) | school laptop PowerShell (VPN) → `ssh` | `docs/CYBERSERVER1_RUNBOOK.md`: `cluster_checks.sh`, then `bootstrap.sh cyberserver1` |
-| **AWS g6.12xlarge** (4 × L4, no scheduler, billed by the hour) | personal laptop WSL → `ssh censor-aws` | `docs/AWS_G6_RUNBOOK.md`: launch, then `bootstrap.sh aws_g6_12x` |
+| **CYBERSERVER1**, on hold since 2026-12-15 (Slurm, 1 GPU at a time; no route to the personal laptop) | school laptop PowerShell (VPN) → `ssh` | `docs/CYBERSERVER1_RUNBOOK.md`: `cluster_checks.sh`, then `bootstrap.sh cyberserver1` |
+| **AWS g6.2xlarge** (1 × L4) and **g6.12xlarge** (4 × L4); no scheduler, billed by the hour | personal laptop WSL → `ssh censor-aws-2x` / `censor-aws` | `docs/AWS_G6_RUNBOOK.md`: launch, then `bootstrap.sh aws_g6_2x` / `aws_g6_12x` |
 
 ## 0.1 The loop (every experiment)
 
@@ -37,7 +37,7 @@ Personal laptop (WSL):
 Servers: the same loop, driven by one work list per machine, `experiments/queues/<machine>.queue` (one line per step,
 `XID [axis=level,level ...]`, run top to bottom; a job shared by two experiments runs once).
 1. Personal laptop: plan, edit the queue file, commit, push. Server: `git pull` (only when nothing runs).
-2. Run. AWS: `run_local.py --queue aws_g6_12x --machine aws_g6_12x`. Cluster: `make_slurm.py --queue cyberserver1
+2. Run. AWS (or `aws_g6_2x`): `run_local.py --queue aws_g6_12x --machine aws_g6_12x`. Cluster: `make_slurm.py --queue cyberserver1
    --machine cyberserver1 && sbatch slurm/cyberserver1.sbatch`. Both take `--exp <XID> [--filter ...]` in place of
    `--queue`. Running again is always safe: finished jobs are skipped, jobs of a dead worker start again.
 3. Watch: `status.py --queue <machine> --machine <machine> --detail`.
@@ -82,7 +82,7 @@ resolved steps × restarts; keys shared with an earlier def counted once. GPU-h 
 | X09 | 180 | 112 | X17 | 90 | 149 |
 | X10 | 210 | 417 | **total** | | **≈ 2 300 (≈ 1 150 h wall on one 2-job GPU)** |
 
-**Split over the machines (2026-12-14).** By dataset: COCO on CYBERSERVER1, Flickr and CIFAR on AWS, so every cell and
+**Split over the machines (2026-12-15).** By dataset: COCO on the g6.2xlarge, Flickr and CIFAR on the g6.12xlarge, so every cell and
 every paired comparison stays on one machine. X02 is the critical path and comes first; the rest of both queues does not
 depend on its decision (the X13 baselines, the X16P pilot). Job-h = the laptop GPU-h of the table, plus class screening
 (≈ 6 min per GAN job). Both queues leave out everything that needs the frozen `clip_schedule`: X13 cxgia, X09, X10, X16,
@@ -90,10 +90,10 @@ X11, X08, X17.
 
 | Queue | jobs | job-h (laptop, 2 side by side) | hours if each server GPU = the laptop GPU |
 |---|---|---|---|
-| `cyberserver1`: X02 COCO, X13 baselines COCO | 120 | ≈ 207 | ≈ 104 (1 GPU) |
+| `aws_g6_2x`: X02 COCO, X13 baselines COCO | 120 | ≈ 207 | ≈ 104 (1 GPU) |
 | `aws_g6_12x`: X02 Flickr + CIFAR, X16P, X13 baselines | 254 | ≈ 443 | ≈ 55 (4 GPUs) |
 
-The A40 and L4 speeds are unknown until S0, `pack_curve.sh` and the first jobs have run there. More jobs per GPU is not a
+The L4 speed is unknown until S0, `pack_curve.sh` and the first jobs have run there. More jobs per GPU is not a
 safe bet: on the laptop, 2 side by side now give 1.04× the steps per second of 1 (`pack_curve.sh`, 2026-12-14; 1.25×
 before the speed stack).
 

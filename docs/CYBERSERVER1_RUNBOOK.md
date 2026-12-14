@@ -1,5 +1,9 @@
 # CYBERSERVER1 runbook: set up → test → run → watch → bring results home
 
+> **ON HOLD since 2026-12-15:** jobs on the cluster kept failing. What is known and where to resume: `ROADMAP.md`,
+> Backlog, "CYBERSERVER1 on hold". Its work list moved to `experiments/queues/aws_g6_2x.queue`, so §3 needs a new
+> `cyberserver1.queue` first.
+
 Limits and rules of the cluster: `docs/RMIT_GPU_ACCESS.md`. Profile: `configs/machines.yaml: cyberserver1`. Work list:
 `experiments/queues/cyberserver1.queue`. AWS: `docs/AWS_G6_RUNBOOK.md`.
 

@@ -246,14 +246,27 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
     one GPU per job slot, atomic claims, `status.py --detail`, `STOP` file, `pack_curve.sh`, profile `aws_g6_12x`.
 
 ### Next tasks (ordered)
-1. CYBERSERVER1 (`docs/CYBERSERVER1_RUNBOOK.md`) and AWS g6.12xlarge (`docs/AWS_G6_RUNBOOK.md`): set up, S0, packing
-   test, then each machine's queue (`experiments/queues/`). Split by dataset: COCO | Flickr + CIFAR.
+1. AWS g6.2xlarge, then g6.12xlarge (`docs/AWS_G6_RUNBOOK.md`): set up, S0, packing test, then each machine's queue
+   (`experiments/queues/`). Split by dataset: COCO | Flickr + CIFAR. Open: best use of both machines (jobs per GPU,
+   order, time and cost prediction) from the measured L4 speed. CYBERSERVER1 is on hold (Backlog).
 2. After X02: the owner freezes `clip_schedule`; replan X13 (cxgia cells) and the later defs, extend both queues. Owner
    scope cuts (EXPERIMENTS.md §0.2).
 3. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
 ### Backlog (owner 2026-12-10)
+- **CYBERSERVER1 on hold** (owner 2026-12-15: continuously faulty; follow up in a new thread). Its queue moved to
+  `aws_g6_2x`.
+  - Works: the Slurm account is `student` (must be named with `--account`); the partition allows all accounts; `nvidia-smi`
+    exits 0 on cyberserver1 (A40) and cyberstation2 (RTX 4090); the home folder with the clone is there and passes a
+    write check on both nodes (jobs 10149, 10150, started with `--chdir=/tmp`). cyberstation1 was down.
+  - Seen: no `--mem` → pending for ever (`QOSMaxMemoryPerUser`); `srun` ran on cyberstation2 but printed nothing; job
+    10146 ended with 0:53 (its command and the cause are not known).
+  - Changed for it, **never run anywhere, tests included** (e4c7e88): jobs start in `/tmp` and open their log themselves,
+    `gpu_run.sh` replaces `srun`. Result on the cluster not reported.
+  - Resume: 1. the end of `~/bootstrap.log` and `~/cluster_checks.txt`; 2. `git pull`, `bash scripts/setup/gpu_run.sh
+    nvidia-smi`; 3. `sacct -X -u $USER -S now-1day --format=JobID,JobName%20,State,ExitCode,NodeList%30`; 4. bootstrap
+    again, S0. Open owner decisions: A40 only (`nodelist`), `hig_gpu` (2 GPUs).
 - If time: ~100 targets for 2–3 main baseline results (X13 subset), on top of N_EVAL = 20.
 - **ResNet victim** (owner 2026-12-11; R0 no-go, `docs/reviews/prep_R0_REPORT.md`): the ResNet halves of X05 /
   X05R / X06 and all of X18 (Table VI, "ResNet victim"). To re-enable:
