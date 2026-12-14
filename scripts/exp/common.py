@@ -5,6 +5,7 @@ run_one.py).
 Layout
   experiments/defs/<XID>.yaml          one experiment: axes, fixed overrides, targets, seeds, reference, paper table
   experiments/manifests/<XID>.csv      one row per job = (cell, target, seed); written by plan.py
+  experiments/queues/<name>.queue      ordered work list of a machine: one `XID [axis=level,level ...]` per line
   $CENSOR_OUTPUT_ROOT/runs/<key>/      one folder per run key (shared by every experiment that needs that job):
       job.json  RUNNING | DONE | FAILED  run.log  out/<attack run dir>/  export/{result.json, *.png}
   results/runs/<machine>/<key>/        the synced small files (sync_back.sh)
@@ -13,6 +14,7 @@ Layout
 from __future__ import annotations
 
 import csv
+import functools
 import hashlib
 import itertools
 import json
@@ -29,6 +31,7 @@ import yaml
 REPO = Path(__file__).resolve().parents[2]
 DEFS = REPO / "experiments" / "defs"
 MANIFESTS = REPO / "experiments" / "manifests"
+QUEUES = REPO / "experiments" / "queues"
 RESULTS = REPO / "results"
 MACHINES = REPO / "configs" / "machines.yaml"
 MANIFEST_FIELDS = ["run_key", "xid", "cell", "target_id", "seed", "overrides", "priority", "paper", "code_version"]
@@ -207,14 +210,15 @@ def find_job(key: str) -> dict[str, Any]:
 
 
 def select(rows: list[dict[str, Any]], filters: list[str] | None, shard: str | None) -> list[dict[str, Any]]:
-    """--filter axis=level / target_id=10 / seed=0 (all must match); --shard i/N (by position, after filtering)."""
+    """--filter axis=level[,level...] / target_id=10 / seed=0 (every filter must match, a comma means "any of");
+    --shard i/N (by position, after filtering)."""
     out = []
     for r in rows:
         ok = True
         for f in filters or []:
             k, v = f.split("=", 1)
             have = r["cell"].get(k) if k in r["cell"] else r.get(k)
-            if str(have) != v:
+            if str(have) not in v.split(","):
                 ok = False
         if ok:
             out.append(r)
@@ -226,6 +230,36 @@ def select(rows: list[dict[str, Any]], filters: list[str] | None, shard: str | N
         i, n = (int(x) for x in shard.split("/"))
         uniq = [r for j, r in enumerate(uniq) if j % n == i]
     return uniq
+
+
+def read_queue(name: str) -> list[tuple[str, list[str]]]:
+    """experiments/queues/<name>.queue: one line per step, `XID [axis=level[,level...] ...]`, run in file order."""
+    p = QUEUES / f"{name}.queue"
+    if not p.exists():
+        raise FileNotFoundError(f"{p} missing; have {sorted(q.stem for q in QUEUES.glob('*.queue'))}")
+    out = []
+    for line in p.read_text(encoding="utf-8").splitlines():
+        words = line.split("#", 1)[0].split()
+        if words:
+            bad = [w for w in words[1:] if "=" not in w]
+            if bad:
+                raise ValueError(f"{p}: {line!r}: expected axis=level, got {bad}")
+            out.append((words[0], words[1:]))
+    return out
+
+
+def select_jobs(exps: list[str] | None, queue: str | None, filters: list[str] | None = None,
+                shard: str | None = None) -> list[dict[str, Any]]:
+    """The jobs of --exp X [Y ...] or of --queue NAME, in order, one row per run key. A step that selects nothing is an
+    error (a typo in an axis or level would otherwise skip work silently)."""
+    steps = read_queue(queue) if queue else [(x, []) for x in exps or []]
+    rows = []
+    for xid, fl in steps:
+        got = select(read_manifest(xid), fl + list(filters or []), None)
+        if not got and not (queue and filters):
+            raise ValueError(f"{xid} {' '.join(fl + list(filters or []))}: selects no job of its manifest")
+        rows += got
+    return select(rows, None, shard)
 
 
 # ---- machine profiles ------------------------------------------------------------------------------------------------
@@ -258,7 +292,8 @@ def runs_root(prof: dict[str, Any]) -> Path:
 
 # ---- run-folder markers ----------------------------------------------------------------------------------------------
 def state(run_dir: Path, wall_hours: float) -> str:
-    """done | failed | running | stale | pending. RUNNING older than the machine's wall limit = stale (re-runnable)."""
+    """done | failed | running | stale | pending. Stale (re-runnable) = a RUNNING marker whose runner is gone: older
+    than the machine's wall limit, its process died on this host, or its Slurm job left the queue."""
     if (run_dir / "DONE").exists():
         return "done"
     if (run_dir / "FAILED").exists():
@@ -266,17 +301,73 @@ def state(run_dir: Path, wall_hours: float) -> str:
     r = run_dir / "RUNNING"
     if r.exists():
         try:
-            started = json.loads(r.read_text())["started_epoch"]
+            m = json.loads(r.read_text()); started = m["started_epoch"]
+        except FileNotFoundError:                            # finished between the two calls
+            return state(run_dir, wall_hours)
         except Exception:  # noqa: BLE001 — a half-written marker counts as just started
-            started = r.stat().st_mtime
-        return "running" if time.time() - started < wall_hours * 3600 else "stale"
+            m, started = {}, r.stat().st_mtime
+        return "stale" if time.time() - started >= wall_hours * 3600 or _runner_gone(m) else "running"
     return "pending"
 
 
+def _runner_gone(m: dict[str, Any]) -> bool:
+    """True only when it is certain that the process which wrote this RUNNING marker no longer exists."""
+    if m.get("pid") and m.get("host") == socket.gethostname() and Path("/proc/self/cmdline").exists():
+        try:
+            cmd = Path(f"/proc/{m['pid']}/cmdline").read_bytes()
+        except OSError:
+            return True
+        return m.get("proc", "run_one").encode() not in cmd  # the pid was reused (e.g. after a reboot)
+    return bool(m.get("slurm_job")) and _slurm_job_gone(str(m["slurm_job"]))
+
+
+@functools.lru_cache(maxsize=None)
+def _slurm_job_gone(job: str) -> bool:
+    """False when Slurm cannot be asked (no squeue here, controller timeout): never steal a job on a guess."""
+    try:
+        q = subprocess.run(["squeue", "-h", "-j", job, "-o", "%A"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return (q.returncode == 0 and not q.stdout.strip()) or "Invalid job id" in q.stderr
+
+
+def done_wall(run_dir: Path) -> float:
+    """Wall seconds of a finished job, 0 when it is not done (or its marker has no time)."""
+    try:
+        return float(json.loads((run_dir / "DONE").read_text()).get("wall_seconds") or 0)
+    except (OSError, ValueError):
+        return 0.0
+
+
+def claim(run_dir: Path, wall_hours: float, **info: Any) -> bool:
+    """Create RUNNING atomically (two workers on one shared disk cannot both get a key). False = somebody else has it."""
+    r = run_dir / "RUNNING"
+    if r.exists():
+        if state(run_dir, wall_hours) == "running":
+            return False
+        try:
+            r.replace(run_dir / "RUNNING.stale")
+        except FileNotFoundError:                            # another worker removed it first
+            pass
+    tmp = run_dir / f".RUNNING.{socket.gethostname()}.{os.getpid()}"
+    tmp.write_text(json.dumps(_marker(**info), indent=1, default=str))
+    try:
+        os.link(tmp, r)                                      # atomic, also on NFS; fails when RUNNING exists
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        tmp.unlink()
+
+
+def _marker(**info: Any) -> dict[str, Any]:
+    return {**info, "host": socket.gethostname(), "time": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+            "started_epoch": time.time()}
+
+
 def write_marker(run_dir: Path, name: str, **info: Any) -> None:
-    info.update(host=socket.gethostname(), time=time.strftime("%Y-%m-%dT%H:%M:%S%z"), started_epoch=time.time())
     tmp = run_dir / f".{name}.tmp"
-    tmp.write_text(json.dumps(info, indent=1, default=str))
+    tmp.write_text(json.dumps(_marker(**info), indent=1, default=str))
     tmp.replace(run_dir / name)
 
 

@@ -4,6 +4,7 @@
 #   bash scripts/setup/setup_env.sh                       # auto: sm >= 12.0 -> cu128 nightly, else cu12 (CUDA 12.6)
 #   bash scripts/setup/setup_env.sh --spec cu12 --name censor
 #   bash scripts/setup/setup_env.sh --selftest-only
+#   bash scripts/setup/setup_env.sh --spec cu12 --no-selftest   # bootstrap.sh: the self-test needs the assets first
 #   bash scripts/setup/setup_env.sh --torch "torch==2.9.1+cu128 torchvision==0.24.1+cu128" --torch-index https://download.pytorch.org/whl/cu128
 #
 # Needs: conda (miniconda) on PATH or in ~/miniconda3, internet on the node that runs it (a login node is fine).
@@ -11,9 +12,10 @@
 # prints the srun line for the GPU self-test. pip runs with --no-cache-dir (home quotas). Writes env/lock/<host>_pip_freeze.txt. Offline assets: scripts/setup/fetch_assets.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-NAME=censor; SPEC=auto; SELFTEST_ONLY=0; TORCH=""; TORCH_INDEX=""
+NAME=censor; SPEC=auto; SELFTEST_ONLY=0; NO_SELFTEST=0; TORCH=""; TORCH_INDEX=""
 while [ $# -gt 0 ]; do case "$1" in
   --name) NAME=$2; shift 2;; --spec) SPEC=$2; shift 2;; --selftest-only) SELFTEST_ONLY=1; shift;;
+  --no-selftest) NO_SELFTEST=1; shift;;
   --torch) TORCH=$2; shift 2;; --torch-index) TORCH_INDEX=$2; shift 2;;
   *) echo "unknown option $1"; exit 2;; esac; done
 
@@ -33,19 +35,24 @@ echo "[setup] GPU compute capability ${CAP:-none}; spec $SPEC; env $NAME; torch:
 
 if [ "$SELFTEST_ONLY" = 0 ]; then
   if ! "$CONDA" env list | awk '{print $1}' | grep -qx "$NAME"; then
-    "$CONDA" create -y -n "$NAME" -c conda-forge python=3.10.19 pip=25.3
+    # only conda-forge: Anaconda's default channels ask for their terms of service in a non-interactive install
+    "$CONDA" create -y -n "$NAME" --override-channels -c conda-forge python=3.10.19 pip=25.3
   fi
 fi
 PY=$("$CONDA" run -n "$NAME" python -c 'import sys; print(sys.executable)')
 if [ "$SELFTEST_ONLY" = 0 ]; then
   # shellcheck disable=SC2086
   "$PY" -m pip install --no-cache-dir --extra-index-url "$TORCH_INDEX" $TORCH
-  "$PY" -m pip install --no-cache-dir -r env/requirements-common.txt
+  # torch again on the line: a package that needs another torch must fail here, not replace the pinned build
+  # shellcheck disable=SC2086
+  "$PY" -m pip install --no-cache-dir --extra-index-url "$TORCH_INDEX" $TORCH -r env/requirements-common.txt
+  "$PY" -m pip check || echo "[setup] WARNING: pip check found the conflicts above"
   mkdir -p env/lock
   "$PY" -m pip freeze > "env/lock/$(hostname -s)_pip_freeze.txt"
   echo "[setup] lock written: env/lock/$(hostname -s)_pip_freeze.txt"
 fi
 echo "[setup] python: $PY"
+[ "$NO_SELFTEST" = 0 ] || exit 0
 if [ -n "$CAP" ]; then
   "$PY" scripts/setup/selftest.py
 else

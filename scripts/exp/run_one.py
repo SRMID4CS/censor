@@ -1,10 +1,9 @@
-"""Run ONE job (or a packed group of jobs) by run key, with claiming and a result record (prep_experiments B5, B6).
+"""Run ONE job by run key, with claiming and a result record (prep_experiments B5, B6). Many jobs: run_local.py.
 
     python scripts/exp/run_one.py --machine laptop --key 0fbd7c39248de7e1
-    python scripts/exp/run_one.py --machine cyberserver1 --keys-file slurm/S0_cyberserver1.keys --task 3 --pack 2
 
 Per key, in $CENSOR_OUTPUT_ROOT/runs/<key>/:
-  DONE / FAILED (json)  -> skipped unless --force;  RUNNING younger than the machine's wall limit -> skipped
+  DONE / FAILED (json)  -> skipped unless --force;  RUNNING (claimed atomically, runner alive) -> skipped
   job.json              the manifest row, machine, commit, env lock hash
   run.log               scripts/run_attack.py output
   out/<run dir>/        the attack's own run folder (main.log, tables, PNGs, runtime_report.json, ...)
@@ -144,12 +143,14 @@ def run_key_job(key: str, prof: dict, a: argparse.Namespace, git: dict, lock: st
         print(f"[run_one] {key} {st}: skipped"); return st
     if st == "failed" and not (a.force or a.retry_failed):
         print(f"[run_one] {key} failed before: skipped (--retry-failed)"); return st
+    if not common.claim(run_dir, float(prof["max_wall_hours"]), machine=prof["name"], pid=os.getpid(),
+                        slurm_job=os.environ.get("SLURM_JOB_ID"), gpu=os.environ.get("CUDA_VISIBLE_DEVICES")):
+        print(f"[run_one] {key} taken by another worker: skipped"); return "running"
     for m in ("DONE", "FAILED"):
         if (run_dir / m).exists():
             (run_dir / m).unlink()
     if (run_dir / "out").exists():                      # a previous partial attempt of THIS key (small, own folder)
         shutil.move(str(run_dir / "out"), str(run_dir / f"out.prev.{int(time.time())}"))
-    common.write_marker(run_dir, "RUNNING", machine=prof["name"], pid=os.getpid())
     flat, argv, variant = common.resolve(job["overrides"])
     if common.run_key(flat, argv, variant) != key:
         raise RuntimeError(f"{key}: the resolved config no longer gives this key (code or presets changed since "
@@ -184,26 +185,16 @@ def run_key_job(key: str, prof: dict, a: argparse.Namespace, git: dict, lock: st
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--machine", required=True)
-    ap.add_argument("--key", action="append", default=[])
-    ap.add_argument("--keys-file"); ap.add_argument("--task", type=int); ap.add_argument("--pack", type=int, default=1)
+    ap.add_argument("--key", action="append", required=True)
     ap.add_argument("--allow-dirty", action="store_true"); ap.add_argument("--force", action="store_true")
     ap.add_argument("--retry-failed", action="store_true")
     a = ap.parse_args()
     prof = common.machine(a.machine, need=("output_root", "data_root", "assets", "paths_preset"))
-    keys = list(a.key)
-    if a.keys_file is not None:
-        lines = [l.strip() for l in open(a.keys_file) if l.strip()]
-        keys += lines[a.task * a.pack:(a.task + 1) * a.pack] if a.task is not None else lines
     git = common.git_state()
     if git["dirty"] and not a.allow_dirty:
         sys.exit(f"[run_one] refusing: tracked files modified ({git['dirty_files']}); commit, or pass --allow-dirty")
     lock = env_lock(prof)
-    if len(keys) > 1 and a.pack > 1:                         # packed: the keys run concurrently on this GPU
-        procs = [subprocess.Popen([sys.executable, __file__, "--machine", a.machine, "--key", k]
-                                  + (["--allow-dirty"] if a.allow_dirty else []) + (["--force"] if a.force else [])
-                                  + (["--retry-failed"] if a.retry_failed else [])) for k in keys]
-        sys.exit(max(p.wait() for p in procs))
-    for k in keys:
+    for k in a.key:
         run_key_job(k, prof, a, git, lock)
 
 

@@ -32,8 +32,18 @@ if [ "$VERIFY_ONLY" = 0 ]; then
 import json, os, shutil, sys
 to = sys.argv[1]
 from huggingface_hub import snapshot_download
-for repo in ("bert-base-uncased", "openai/clip-vit-base-patch32", "timm/vit_small_patch16_224.augreg_in21k_ft_in1k"):
-    print("[assets]", repo, snapshot_download(repo, allow_patterns=["*.json", "*.txt", "*.safetensors", "*.model", "vocab*", "merges*"]))
+# repo -> the revision of the laptop's results. Downloaded as `main` (offline loading resolves `main`), then checked.
+REV = {"bert-base-uncased": "86b5e0934494bd15c9632b12f734a8a67f723594",
+       "openai/clip-vit-base-patch32": "3d74acf9a28c67741b2f4f2ea7635f0aaf6f0268",
+       "timm/vit_small_patch16_224.augreg_in21k_ft_in1k": "7e2c55630205e1266030f18370f4c6ed1a514b52"}
+for repo, rev in REV.items():
+    pat = ["*.json", "*.txt", "*.safetensors", "*.model", "vocab*", "merges*"]
+    if "clip" in repo:
+        pat.append("pytorch_model.bin")                      # this repo has no safetensors on main
+    got = snapshot_download(repo, allow_patterns=pat)
+    print("[assets]", repo, got)
+    if os.path.basename(got) != rev:
+        sys.exit(f"[assets] {repo} is now at {os.path.basename(got)}, the laptop used {rev}: copy the laptop's assets (pack_bundle.sh)")
 import evaluate
 evaluate.load("bleu"); evaluate.load("rouge")
 import lpips

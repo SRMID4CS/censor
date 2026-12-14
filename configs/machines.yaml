@@ -4,7 +4,11 @@
 # profiles of the feature doc were removed. Anything not known is marked OWNER.
 #
 #   scheduler        slurm | none
-#   jobs_per_gpu     concurrent attack processes per GPU (2 on >= 24 GB: same results, ~1.37x throughput, review P9)
+#   jobs_per_gpu     attack processes side by side on each GPU (~3 GB GPU + ~4 GB RAM each). Measure per machine with
+#                    scripts/bench/pack_curve.sh (laptop 2026-12-14: 2 side by side = only 1.04x the steps/s of 1)
+#   gpus             GPUs on the machine; run_local.py gives each job one of them
+#   omp_threads      OMP_NUM_THREADS per job (unset = PyTorch's default, one thread per core)
+#   job_hours        assumed length of a job until one has finished (run_local.py --time-limit)
 #   max_wall_hours   the scheduler's wall limit for the QoS used (runners warn when a job is estimated > 80 % of it)
 #   data_root / output_root / assets   -> CENSOR_DATA_ROOT / CENSOR_OUTPUT_ROOT / CENSOR_ASSETS on that machine
 #   ssh_host         ssh alias (in your ~/.ssh/config) used by sync_back.sh / sync_code.sh; `local` = this machine
@@ -38,18 +42,18 @@ machines:
     # GPU node cyberserver1: 2 x A40 48 GB, 32 CPU, 128 GB. Every GPU job through Slurm with an explicit --qos.
     scheduler: slurm
     gpu_type: A40 (48 GB)
-    gpus: 1                          # per user at once under low_gpu / job_array / lng_job (hig_gpu: 2, see qos_caps)
-    jobs_per_gpu: 2                  # two attack processes per array task on its one GPU (~3 GB VRAM each)
+    gpus: 1                          # per Slurm task (make_slurm.py); tasks at once = the QoS caps (hig_gpu: 2)
+    jobs_per_gpu: 2                  # start value; measure with pack_curve.sh (8 CPU / 32 GB allow up to ~6)
+    omp_threads: 2
+    job_hours: 4
     partition: cybersecurity
     qos: low_gpu                     # default per docs/RMIT_GPU_ACCESS.md §8 (1 GPU, 8 CPU, 32G per user, 10 jobs)
     qos_long: lng_job                # 48 h, 1 GPU, 1 job at a time
     nodelist: ""                     # e.g. cyberserver1 to pin the A40s (`sinfo -N` for names); empty = any node
-    max_jobs: 10
-    max_concurrent_gpus: 1           # array throttle (%N): the QoS allows 1 GPU per user in total
     max_wall_hours: 24
     time: "23:30:00"                 # sbatch --time per array task (inside the 24 h limit)
     gres: gpu:1
-    cpus_per_task: 8                 # per array task (both packed jobs), within the QoS cap
+    cpus_per_task: 8                 # per array task (all its side-by-side jobs), within the QoS cap
     mem_gb: 32                       # per array task, within the QoS cap
     qos_caps:                        # per-user totals (docs/RMIT_GPU_ACCESS.md §4); make_slurm refuses a request above them
       low_gpu:   {cpus: 8,  gpus: 1, mem_gb: 32, max_jobs: 10, hours: 24}
@@ -66,7 +70,24 @@ machines:
     paths_preset: cluster
     internet: OWNER                  # unverified: bash scripts/setup/cluster_checks.sh (login node + one srun)
 
-  aws_g6:                            # secondary (owner 2026-12-10: may not get credits)
+  aws_g6_12x:                        # owner 2026-12-14; docs/AWS_G6_RUNBOOK.md
+    scheduler: none
+    gpu_type: 4 x L4 (24 GB)         # g6.12xlarge: 48 vCPU, 192 GiB RAM
+    gpus: 4
+    jobs_per_gpu: 2                  # start value; measure with pack_curve.sh
+    omp_threads: 2
+    job_hours: 4
+    max_wall_hours: 1000
+    env_spec: cu12
+    data_root: ~/censor_data/        # on the root EBS volume: survives a stop (the instance NVMe does not)
+    output_root: ~/censor_runs
+    assets: ~/censor_assets
+    ssh_host: censor-aws             # alias in WSL's ~/.ssh/config on the personal laptop (runbook §1)
+    repo: ~/censor
+    paths_preset: cluster
+    internet: true
+
+  aws_g6:                            # g6.xlarge (not used; aws_g6_12x is)
     scheduler: none
     gpu_type: L4 (24 GB)
     gpus: 1

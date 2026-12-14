@@ -3,7 +3,7 @@
 # (prep_experiments B7). Heavy files (the attack's per-layer PNGs, logs, tensors) stay on the machine.
 #
 #   bash scripts/exp/sync_back.sh laptop
-#   bash scripts/exp/sync_back.sh cyberserver1 [--exp S0]
+#   bash scripts/exp/sync_back.sh aws_g6_12x [--exp S0]          # safe while jobs run; repeat as often as you like
 #
 # Copies <output_root>/runs/<key>/{DONE,FAILED,RUNNING,job.json,export/**} -> results/runs/<machine>/<key>/ and
 # <output_root>/env_lock/*.txt -> results/env_lock/. Uses ssh_host / output_root from configs/machines.yaml
@@ -20,6 +20,7 @@ if [ "$HOST" = none ]; then
   echo "[sync_back] $M has no ssh route from here: on $M run  python scripts/exp/export_results.py --machine $M [--exp X],"
   echo "            copy the archive over, then  python scripts/exp/import_results.py <archive>"; exit 1
 fi
+[ "$HOST" = local ] || OUT=${OUT#\~/}             # a remote path without ~/ is relative to the remote home
 SRC="$OUT/runs/"; [ "$HOST" = local ] || SRC="$HOST:$OUT/runs/"
 DEST="results/runs/$M/"; mkdir -p "$DEST" results/env_lock
 FILTER=(--include='*/' --include='DONE' --include='FAILED' --include='RUNNING' --include='job.json' --include='export/***' --exclude='*')
@@ -27,7 +28,7 @@ if [ -n "$EXP" ]; then
   KEYS=$(mktemp); "$PY" -c "
 import sys; sys.path.insert(0, 'scripts/exp'); import common
 print('\n'.join(sorted({r['run_key'] + '/' for r in common.read_manifest('$EXP')})))" > "$KEYS"
-  FILTER=(--files-from="$KEYS" -r "${FILTER[@]}")
+  FILTER=(--files-from="$KEYS" --ignore-missing-args -r "${FILTER[@]}")      # keys not started yet have no folder
 fi
 rsync -az --prune-empty-dirs "${FILTER[@]}" "$SRC" "$DEST"
 LSRC="$OUT/env_lock/"; [ "$HOST" = local ] || LSRC="$HOST:$OUT/env_lock/"

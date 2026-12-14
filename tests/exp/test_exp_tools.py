@@ -7,11 +7,17 @@ TB-3  select(): --filter on axis levels and target ids, --shard is a partition
 TB-4  markers: done / failed / running / stale / pending
 TB-5  aggregate: per-cell stats, paired Wilcoxon + win rate; refuses mixed true gradients (same GPU) and mixed code versions
 TB-6  machine profiles: OWNER fields are refused where needed
+TB-7  make_slurm: a short array of workers inside the QoS caps    TB-8  export -> import round trip
+TB-9  queue files: order, shared keys once, machines disjoint      TB-10 the worker: GPU slots, time limit, STOP file
 """
 from __future__ import annotations
 
+import collections
 import json
+import os
+import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -67,6 +73,7 @@ def test_tb3_select():
     rows[4]["run_key"] = "k3"                                                  # duplicate key -> one job
     assert [r["run_key"] for r in common.select(rows, ["attack=gifd"], None)] == ["k2", "k3"]
     assert [r["run_key"] for r in common.select(rows, ["target_id=10"], None)] == ["k0", "k2"]
+    assert [r["run_key"] for r in common.select(rows, ["attack=ig,gifd", "target_id=10"], None)] == ["k0", "k2"]
     parts = [common.select(rows, None, f"{i}/2") for i in range(2)]
     assert sorted(r["run_key"] for p in parts for r in p) == ["k0", "k1", "k2", "k3"]
 
@@ -82,6 +89,129 @@ def test_tb4_markers(tmp_path):
     assert common.state(tmp_path, 24) == "failed"
     common.write_marker(tmp_path, "DONE")
     assert common.state(tmp_path, 24) == "done"
+
+
+def test_tb4_dead_runner_is_stale(tmp_path, monkeypatch):
+    common.write_marker(tmp_path, "RUNNING", pid=os.getpid(), proc="python")       # alive: this process
+    assert common.state(tmp_path, 24) == "running"
+    common.write_marker(tmp_path, "RUNNING", pid=os.getpid())                      # pid reused by something else
+    assert common.state(tmp_path, 24) == "stale"
+    p = subprocess.Popen(["true"]); p.wait()
+    common.write_marker(tmp_path, "RUNNING", pid=p.pid)
+    assert common.state(tmp_path, 24) == "stale"
+    monkeypatch.setattr(common.socket, "gethostname", lambda: "node1")             # written on a compute node ...
+    common.write_marker(tmp_path, "RUNNING", pid=p.pid, slurm_job="77")
+    monkeypatch.setattr(common.socket, "gethostname", lambda: "login")             # ... read on the login node
+    for rc, out, err, want in ((0, "77\n", "", "running"), (0, "", "", "stale"),
+                               (1, "", "slurm_load_jobs error: Invalid job id specified", "stale"),
+                               (1, "", "Unable to contact slurm controller", "running")):
+        common._slurm_job_gone.cache_clear()
+        monkeypatch.setattr(common.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, rc, out, err))
+        assert common.state(tmp_path, 24) == want, err or out
+    common._slurm_job_gone.cache_clear()
+
+
+def test_tb4_claim(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    code = ("import sys; sys.path.insert(0, 'scripts/exp'); import common; from pathlib import Path; "
+            f"print(common.claim(Path({str(tmp_path)!r}), 24))")
+    with ThreadPoolExecutor(6) as ex:
+        got = list(ex.map(lambda _: subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                                                   cwd=common.REPO).stdout.strip(), range(6)))
+    assert sorted(got) == ["False"] * 5 + ["True"]                                 # exactly one of six workers
+    old = json.loads((tmp_path / "RUNNING").read_text()); old["started_epoch"] = 0
+    (tmp_path / "RUNNING").write_text(json.dumps(old))
+    assert common.claim(tmp_path, 24, pid=1) and common.state(tmp_path, 1e9) in ("running", "stale")
+
+
+def test_tb9_queue(tmp_path, monkeypatch):
+    man = {"A": [("k0", "ig", 10), ("k1", "gifd", 10)], "B": [("k1", "gifd", 10), ("k2", "cxgia", 10)]}
+    monkeypatch.setattr(common, "read_manifest", lambda x: [{"run_key": k, "cell": {"attack": a}, "target_id": t, "seed": 0}
+                                                            for k, a, t in man[x]])
+    monkeypatch.setattr(common, "QUEUES", tmp_path)
+    (tmp_path / "m.queue").write_text("# comment\nB attack=gifd,cxgia   # first\n\nA\n")
+    assert [r["run_key"] for r in common.select_jobs(None, "m")] == ["k1", "k2", "k0"]     # file order, shared key once
+    (tmp_path / "m.queue").write_text("A attack=typo\n")
+    with pytest.raises(ValueError, match="selects no job"):
+        common.select_jobs(None, "m")
+
+
+def test_tb9_committed_queues():
+    """The machines' queues name real cells, and no job is on two machines."""
+    keys = {q.stem: {r["run_key"] for r in common.select_jobs(None, q.stem)} for q in common.QUEUES.glob("*.queue")}
+    assert all(keys.values())
+    names = sorted(keys)
+    for i, x in enumerate(names):
+        for y in names[i + 1:]:
+            assert not keys[x] & keys[y], (x, y)
+
+
+def _worker(tmp_path, monkeypatch, gpus, n, *extra, env=None):
+    """run_local with a fake run_one that records its GPU and how many jobs were side by side."""
+    import run_local
+    prof = {"name": "m", "output_root": str(tmp_path), "max_wall_hours": 24, "gpus": gpus, "jobs_per_gpu": 2, "omp_threads": 2}
+    monkeypatch.setattr(common, "machine", lambda name, need=(): prof)
+    monkeypatch.setattr(common, "git_state", lambda: {"dirty": False})
+    monkeypatch.setattr(common, "read_manifest", lambda x: [{"run_key": f"k{i}", "xid": "S0", "cell": {}, "target_id": 10,
+                                                             "seed": 0} for i in range(n)])
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    for k, v in (env or {}).items():
+        monkeypatch.setenv(k, v)
+    calls, live, lock = [], collections.Counter(), threading.Lock()
+
+    def fake(cmd, cwd=None, env=None):
+        g, key = env["CUDA_VISIBLE_DEVICES"], cmd[cmd.index("--key") + 1]
+        with lock:
+            live[g] += 1; calls.append((key, g, live[g], env["OMP_NUM_THREADS"]))
+        time.sleep(0.02)
+        d = tmp_path / "runs" / key; d.mkdir(parents=True); common.write_marker(d, "DONE", wall_seconds=3600)
+        with lock:
+            live[g] -= 1
+        return subprocess.CompletedProcess(cmd, 0)
+    monkeypatch.setattr(run_local.subprocess, "run", fake)
+    monkeypatch.setattr(sys, "argv", ["run_local.py", "--exp", "S0", "--machine", "m", *extra])
+    run_local.main()
+    return calls
+
+
+def test_tb10_worker_spreads_over_gpus(tmp_path, monkeypatch):
+    calls = _worker(tmp_path, monkeypatch, 4, 24)
+    assert sorted(c[0] for c in calls) == sorted(f"k{i}" for i in range(24))       # every job once
+    assert {c[1] for c in calls} == {"0", "1", "2", "3"} and max(c[2] for c in calls) == 2 and calls[0][3] == "2"
+
+
+def test_tb10_worker_keeps_slurm_gpu_and_limits(tmp_path, monkeypatch, capsys):
+    calls = _worker(tmp_path, monkeypatch, 1, 5, env={"CUDA_VISIBLE_DEVICES": "3"})
+    assert {c[1] for c in calls} == {"3"}
+    (tmp_path / "b").mkdir()
+    assert _worker(tmp_path / "b", monkeypatch, 1, 5, "--time-limit", "1", "--job-hours", "2") == []
+    assert "5 still to run; stopped early" in capsys.readouterr().out
+    (tmp_path / "b" / "STOP").touch()
+    assert _worker(tmp_path / "b", monkeypatch, 1, 5) == []
+
+
+def test_tb10_ctrl_c_starts_nothing_new(tmp_path):
+    """A real SIGINT to the process group, as in a terminal: the running job dies, no other one starts."""
+    import signal
+    code = f"""
+import subprocess, sys, pathlib
+sys.path.insert(0, "scripts/exp"); import common, run_local
+common.machine = lambda n, need=(): dict(name="m", output_root={str(tmp_path)!r}, max_wall_hours=24)
+common.git_state = lambda: dict(dirty=False)
+common.read_manifest = lambda x: [dict(run_key=f"k{{i}}", xid="S0", cell={{}}, target_id=1, seed=0) for i in range(5)]
+real = subprocess.run
+def fake(cmd, **kw):
+    print("START", flush=True); return real(["sleep", "30"])
+run_local.subprocess.run = fake
+sys.argv = ["run_local.py", "--exp", "S0", "--machine", "m"]; run_local.main()
+"""
+    p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, cwd=common.REPO, start_new_session=True)
+    while "START" not in p.stdout.readline():
+        pass
+    time.sleep(1)                                                          # the job itself is running by now
+    os.killpg(p.pid, signal.SIGINT)
+    out = p.communicate(timeout=20)[0]
+    assert "START" not in out and "stopped early: Ctrl-C" in out
 
 
 def _frame(n=8, mixed_sha=False, mixed_code=False):
@@ -137,27 +267,41 @@ def _slurm_prof(**kw):
     return prof
 
 
-def _make_slurm(tmp_path, monkeypatch, prof, *extra):
+def _make_slurm(tmp_path, monkeypatch, prof, *extra, name="S0_cl"):
     import make_slurm
+    prof = {**prof, "output_root": str(tmp_path / "o")}
     monkeypatch.setattr(common, "machine", lambda name, need=(): prof)
     monkeypatch.setattr(common, "read_manifest", lambda x: [{"run_key": f"k{i}", "cell": {}, "target_id": 10, "seed": 0}
                                                             for i in range(5)])
     monkeypatch.setattr(common, "REPO", tmp_path)
     monkeypatch.setattr(sys, "argv", ["make_slurm.py", "--exp", "S0", "--machine", "cl", *extra])
     make_slurm.main()
-    return (tmp_path / "slurm" / "S0_cl.sbatch").read_text()
+    return (tmp_path / "slurm" / f"{name}.sbatch").read_text()
 
 
 def test_tb7_make_slurm_within_qos_caps(tmp_path, monkeypatch):
     s = _make_slurm(tmp_path, monkeypatch, _slurm_prof())
     assert "#SBATCH --partition=cybersecurity" in s and "#SBATCH --qos=low_gpu" in s
-    assert "#SBATCH --array=0-2%1" in s                              # 5 jobs, 2 per GPU -> 3 tasks, 1 GPU at a time
+    assert "#SBATCH --array=0-7%1" in s                              # workers, one GPU at a time
     assert "#SBATCH --cpus-per-task=8" in s and "#SBATCH --mem=32G" in s and "#SBATCH --time=23:30:00" in s
     assert "#SBATCH --output=slurm/logs/" in s and not any("~" in l for l in s.splitlines() if l.startswith("#SBATCH"))
-    assert "--pack 2" in s and "source scripts/setup/env.sh" in s and "--nodelist" not in s
-    assert (tmp_path / "slurm" / "S0_cl.keys").read_text().split() == [f"k{i}" for i in range(5)]
+    assert "--exp S0 --parallel 2 --time-limit 23.25 --job-hours 4.00" in s and "source scripts/setup/env.sh" in s
+    assert "--nodelist" not in s
     s = _make_slurm(tmp_path, monkeypatch, _slurm_prof(nodelist="cyberserver1"), "--long")
     assert "#SBATCH --qos=lng_job" in s and "#SBATCH --time=47:30:00" in s and "#SBATCH --nodelist=cyberserver1" in s
+    assert "#SBATCH --array=0-0%1" in s                              # lng_job: 1 job per user
+    caps = {**_slurm_prof()["qos_caps"], "hig_gpu": {"cpus": 16, "gpus": 2, "mem_gb": 64, "max_jobs": 2, "hours": 24}}
+    s = _make_slurm(tmp_path, monkeypatch, _slurm_prof(qos_caps=caps), "--qos", "hig_gpu")
+    assert "#SBATCH --array=0-1%2" in s                              # two GPUs at once
+    s = _make_slurm(tmp_path, monkeypatch, _slurm_prof(), "--tasks", "1", "--time", "01:00:00", "--name", "t", name="t")
+    assert "#SBATCH --array=0-0%1" in s and "--time-limit 0.75 --job-hours 0.25" in s
+
+
+def test_tb7_make_slurm_nothing_pending(tmp_path, monkeypatch):
+    for i in range(5):
+        d = tmp_path / "o" / "runs" / f"k{i}"; d.mkdir(parents=True); common.write_marker(d, "DONE")
+    with pytest.raises(SystemExit, match="nothing pending"):
+        _make_slurm(tmp_path, monkeypatch, _slurm_prof())
 
 
 def test_tb7_make_slurm_refuses_above_caps(tmp_path, monkeypatch):

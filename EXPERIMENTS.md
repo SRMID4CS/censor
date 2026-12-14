@@ -19,8 +19,8 @@ Definitions live in `experiments/defs/<XID>.yaml`; the tools in `scripts/exp/`; 
 | Machine | Where you type | Steps |
 |---|---|---|
 | **Personal laptop** (RTX 5070 Ti, WSL `censor` env): development, local runs, aggregation | WSL bash | 1. `bash scripts/setup/setup_env.sh` (cu128 nightly spec)<br>2. `export CENSOR_ASSETS=~/censor_assets; bash scripts/setup/fetch_assets.sh --to $CENSOR_ASSETS`<br>3. `bash scripts/setup/fetch_data.sh --root /mnt/d/repos/censor/data`<br>4. before any manual run: `source scripts/setup/env.sh` |
-| **CYBERSERVER1** (Slurm, 1 GPU at a time; no route to the personal laptop) | **School laptop PowerShell**: `ssh <you>@cyberserver1head.csit.local`, then bash on the cluster | `docs/CYBERSERVER1_RUNBOOK.md`, step by step: clone, `cluster_checks.sh`, `setup_env.sh` (the cu12 spec, self-test via `srun`), assets + data (online, or the bundle via `scp`), then S0 |
-| **AWS g6** (secondary; only if credits) | ssh | as the personal laptop, with `--spec cu12`; profile `aws_g6` |
+| **CYBERSERVER1** (Slurm, 1 GPU at a time; no route to the personal laptop) | school laptop PowerShell (VPN) → `ssh` | `docs/CYBERSERVER1_RUNBOOK.md`: `cluster_checks.sh`, then `bootstrap.sh cyberserver1` |
+| **AWS g6.12xlarge** (4 × L4, no scheduler, billed by the hour) | personal laptop WSL → `ssh censor-aws` | `docs/AWS_G6_RUNBOOK.md`: launch, then `bootstrap.sh aws_g6_12x` |
 
 ## 0.1 The loop (every experiment)
 
@@ -34,15 +34,15 @@ Personal laptop (WSL):
 5. `python scripts/exp/aggregate.py --exp <XID>` → `results/agg/<XID>_*.csv` (mean ± sd, bootstrap CI, paired Wilcoxon,
    win rate; refuses mixed true-gradient hashes / code versions in a cell).
 
-Cluster (school laptop PowerShell → `ssh <you>@cyberserver1head.csit.local`, in `~/censor`):
-1. `git pull && python scripts/exp/make_slurm.py --exp <XID> --machine cyberserver1 && sbatch slurm/<XID>_cyberserver1.sbatch`
-   (`--long` for the 48 h QoS; `--filter` / `--shard` to split).
-2. `squeue -u $USER`; `python scripts/exp/status.py --exp <XID> --machine cyberserver1`.
-3. Results home: `python scripts/exp/export_results.py --machine cyberserver1 --exp <XID>` → `~/censor_export/<archive>`.
-   - School laptop PowerShell: `scp <you>@cyberserver1head.csit.local:censor_export/<archive> $HOME\Downloads\`.
-   - Move the archive to the personal laptop, then run `python scripts/exp/import_results.py <archive>` (it runs collect).
-   - Quick look on the cluster: `collect.py --local cyberserver1` and
-     `aggregate.py --exp <XID> --registry results/registry_cyberserver1.csv --out-dir results/agg_local`.
+Servers: the same loop, driven by one work list per machine, `experiments/queues/<machine>.queue` (one line per step,
+`XID [axis=level,level ...]`, run top to bottom; a job shared by two experiments runs once).
+1. Personal laptop: plan, edit the queue file, commit, push. Server: `git pull` (only when nothing runs).
+2. Run. AWS: `run_local.py --queue aws_g6_12x --machine aws_g6_12x`. Cluster: `make_slurm.py --queue cyberserver1
+   --machine cyberserver1 && sbatch slurm/cyberserver1.sbatch`. Both take `--exp <XID> [--filter ...]` in place of
+   `--queue`. Running again is always safe: finished jobs are skipped, jobs of a dead worker start again.
+3. Watch: `status.py --queue <machine> --machine <machine> --detail`.
+4. Results home, any time. AWS: `bash scripts/exp/sync_back.sh aws_g6_12x`. Cluster: `export_results.py` → `scp` →
+   `import_results.py` (runbook §5). Then `aggregate.py --exp <XID>`.
 
 ## 0.2 Capacity (read before launching anything big)
 
@@ -82,7 +82,20 @@ resolved steps × restarts; keys shared with an earlier def counted once. GPU-h 
 | X09 | 180 | 112 | X17 | 90 | 149 |
 | X10 | 210 | 417 | **total** | | **≈ 2 300 (≈ 1 150 h wall on one 2-job GPU)** |
 
-X02 is the critical path. Split it by dataset (cluster COCO + Flickr, laptop CIFAR) so every cell stays on one GPU type.
+**Split over the machines (2026-12-14).** By dataset: COCO on CYBERSERVER1, Flickr and CIFAR on AWS, so every cell and
+every paired comparison stays on one machine. X02 is the critical path and comes first; the rest of both queues does not
+depend on its decision (the X13 baselines, the X16P pilot). Job-h = the laptop GPU-h of the table, plus class screening
+(≈ 6 min per GAN job). Both queues leave out everything that needs the frozen `clip_schedule`: X13 cxgia, X09, X10, X16,
+X11, X08, X17.
+
+| Queue | jobs | job-h (laptop, 2 side by side) | hours if each server GPU = the laptop GPU |
+|---|---|---|---|
+| `cyberserver1`: X02 COCO, X13 baselines COCO | 120 | ≈ 207 | ≈ 104 (1 GPU) |
+| `aws_g6_12x`: X02 Flickr + CIFAR, X16P, X13 baselines | 254 | ≈ 443 | ≈ 55 (4 GPUs) |
+
+The A40 and L4 speeds are unknown until S0, `pack_curve.sh` and the first jobs have run there. More jobs per GPU is not a
+safe bet: on the laptop, 2 side by side now give 1.04× the steps per second of 1 (`pack_curve.sh`, 2026-12-14; 1.25×
+before the speed stack).
 
 ## 0.3 Priority / dependency diagram
 

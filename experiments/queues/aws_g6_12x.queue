@@ -1,0 +1,4 @@
+# AWS g6.12xlarge work list, top to bottom (see cyberserver1.queue for the split).
+X02 dataset=flickr,cifar
+X16P
+X13 dataset=flickr,cifar attack=gifd,gifd_mmgia,ig,ig_mmgia

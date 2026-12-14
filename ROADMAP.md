@@ -233,11 +233,23 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   screening costs ≈ 95 s per restart with 2 jobs on the GPU (47 s measured alone) → ≈ 6 min per calibrated GAN job
   (4 restarts), ≈ 5 %.
 
+- Servers made ready, 2026-12-14 (owner: run on CYBERSERVER1 and an AWS g6.12xlarge). No attack code changed,
+  `CODE_VERSION` unchanged. Rehearsed on the laptop: the full bootstrap in an empty home without a GPU, and the generated
+  Slurm script on S0 with a kill -9 and a resubmit (`captures/prep/cluster_sim/`). Not tested: the real cluster, the real
+  AWS machine, torch cu126 on a GPU (the laptop's sm_120 cannot run it).
+  - **Fixed, would have broken the first day:** the cluster env install replaced torch 2.9.1+cu126 by the newest torch (the
+    laptop's `nvidia-*-cu12` 12.8 pins in `requirements-common.txt`); `run_local.py` put every job on GPU 0;
+    `make_slurm.py` made one array element per 2 jobs (QoS job limit 10) and a second call overwrote the keys file of a
+    running array; a killed job stayed "running" for 24 h; `sync_back.sh --exp` failed while some jobs had not started;
+    `fetch_assets.sh` left out the CLIP weights on a fresh machine (it now also checks the laptop's model revisions).
+  - **New:** `bootstrap.sh` (one command per machine), queue files, worker mode (long Slurm tasks that take job after job),
+    one GPU per job slot, atomic claims, `status.py --detail`, `STOP` file, `pack_curve.sh`, profile `aws_g6_12x`.
+
 ### Next tasks (ordered)
-1. Owner: decide the server-only speed items (PHASE2 report §4: packing 3–4 jobs per GPU, MPS); cut scope
-   (EXPERIMENTS.md §0.2). CYBERSERVER1: `docs/CYBERSERVER1_RUNBOOK.md` (setup → S0 → X02).
-2. X02 split by dataset (cluster: COCO + Flickr; laptop: CIFAR) so every cell stays on one GPU type (X05R + X07 done).
-   Then the owner freezes `clip_schedule`, replan X13 (cxgia cells) and the later defs.
+1. CYBERSERVER1 (`docs/CYBERSERVER1_RUNBOOK.md`) and AWS g6.12xlarge (`docs/AWS_G6_RUNBOOK.md`): set up, S0, packing
+   test, then each machine's queue (`experiments/queues/`). Split by dataset: COCO | Flickr + CIFAR.
+2. After X02: the owner freezes `clip_schedule`; replan X13 (cxgia cells) and the later defs, extend both queues. Owner
+   scope cuts (EXPERIMENTS.md §0.2).
 3. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
