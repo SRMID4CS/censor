@@ -3,7 +3,7 @@
 # a failure (a dropped connection, a full disk) just run it again.
 #
 #   bash scripts/setup/bootstrap.sh cyberserver1 2>&1 | tee -a ~/bootstrap.log      # on the LOGIN node
-#   bash scripts/setup/bootstrap.sh aws_g6_12x   2>&1 | tee -a ~/bootstrap.log
+#   bash scripts/setup/bootstrap.sh beta         2>&1 | tee -a ~/bootstrap.log
 #
 # Steps: 1 miniconda (if there is none)  2 the env  3 model weights + offline check  4 data + the laptop's checksums
 # 5 ~/.bashrc lines  6 GPU self-test (through gpu_run.sh on a Slurm machine). Paths come from configs/machines.yaml.

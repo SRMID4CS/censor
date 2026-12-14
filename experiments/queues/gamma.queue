@@ -1,0 +1,4 @@
+# gamma: phase 1, top to bottom (EXPERIMENTS.md §0.2). One dataset per machine, so every cell and every paired
+# comparison stays on one machine. Only jobs that do not wait for the X02 decision (clip_schedule).
+X02 dataset=cifar
+X13 dataset=cifar attack=gifd,gifd_mmgia,ig,ig_mmgia

@@ -246,17 +246,16 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
     one GPU per job slot, atomic claims, `status.py --detail`, `STOP` file, `pack_curve.sh`, profile `aws_g6_12x`.
 
 ### Next tasks (ordered)
-1. AWS g6.2xlarge, then g6.12xlarge (`docs/AWS_G6_RUNBOOK.md`): set up, S0, packing test, then each machine's queue
-   (`experiments/queues/`). Split by dataset: COCO | Flickr + CIFAR. Open: best use of both machines (jobs per GPU,
-   order, time and cost prediction) from the measured L4 speed. CYBERSERVER1 is on hold (Backlog).
-2. After X02: the owner freezes `clip_schedule`; replan X13 (cxgia cells) and the later defs, extend both queues. Owner
+1. Phase 1 on alpha, beta, gamma (AWS g6.2xlarge) and the laptop: `docs/AWS_G6_RUNBOOK.md`, plan and hours in
+   EXPERIMENTS.md §0.2. alpha is set up (2026-12-15: self-test ALL PASS, S0 15/15, 3 jobs side by side is best).
+2. After X02: the owner freezes `clip_schedule`; replan X13 (cxgia cells) and the later defs, write the phase 2 queues. Owner
    scope cuts (EXPERIMENTS.md §0.2).
 3. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
 ### Backlog (owner 2026-12-10)
 - **CYBERSERVER1 on hold** (owner 2026-12-15: continuously faulty; follow up in a new thread). Its queue moved to
-  `aws_g6_2x`.
+  `alpha`.
   - Works: the Slurm account is `student` (must be named with `--account`); the partition allows all accounts; `nvidia-smi`
     exits 0 on cyberserver1 (A40) and cyberstation2 (RTX 4090); the home folder with the clone is there and passes a
     write check on both nodes (jobs 10149, 10150, started with `--chdir=/tmp`). cyberstation1 was down.

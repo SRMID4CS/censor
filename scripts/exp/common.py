@@ -374,9 +374,10 @@ def write_marker(run_dir: Path, name: str, **info: Any) -> None:
 def git_state() -> dict[str, Any]:
     """Commit + dirty flag of the checkout. The -c flags match the Windows-side git config of the laptop checkout
     (core.autocrlf=true, core.filemode=false): WSL's git on that NTFS checkout otherwise reports every CRLF file and
-    every file mode as modified. On a Linux-only clone (the cluster) they change nothing."""
+    every file mode as modified. On a Linux-only clone (the cluster) they change nothing. results/ does not count: it
+    holds outputs, and sync_back.sh rewrites results/registry.csv while a worker may be running on the laptop."""
     def g(*a):
         return subprocess.run(["git", "-c", "core.autocrlf=true", "-c", "core.filemode=false", *a], cwd=REPO,
                               capture_output=True, text=True).stdout.strip()
-    dirty = g("status", "--porcelain", "--untracked-files=no")
+    dirty = g("status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)results")
     return {"commit": g("rev-parse", "HEAD"), "dirty": bool(dirty), "dirty_files": dirty.splitlines()[:20]}

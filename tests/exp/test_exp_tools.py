@@ -111,6 +111,19 @@ def test_tb4_dead_runner_is_stale(tmp_path, monkeypatch):
     common._slurm_job_gone.cache_clear()
 
 
+def test_tb4_dirty_ignores_results(tmp_path, monkeypatch):
+    """Syncing results while a worker runs must not stop it; a changed code file must."""
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", *a], cwd=tmp_path, check=True, capture_output=True)
+    (tmp_path / "results").mkdir(); (tmp_path / "results" / "registry.csv").write_text("a\n"); (tmp_path / "x.py").write_text("1\n")
+    git("init"); git("add", "-A"); git("commit", "-m", "c")
+    monkeypatch.setattr(common, "REPO", tmp_path)
+    (tmp_path / "results" / "registry.csv").write_text("b\n")
+    assert not common.git_state()["dirty"]
+    (tmp_path / "x.py").write_text("2\n")
+    assert common.git_state()["dirty"]
+
+
 def test_tb4_claim(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
     code = ("import sys; sys.path.insert(0, 'scripts/exp'); import common; from pathlib import Path; "

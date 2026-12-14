@@ -1,123 +1,142 @@
-# AWS g6 runbook (g6.2xlarge and g6.12xlarge): set up → test → run → watch → bring results home
+# Runbook: alpha, beta, gamma (AWS g6.2xlarge) and the laptop
 
-Both machines have the same GPU type and use the same commands. `$M` below is the machine's name in
-`configs/machines.yaml`; it is also the name of its work list in `experiments/queues/`.
+Plan, hours and phase 2: `EXPERIMENTS.md` §0.2. Work lists: `experiments/queues/<name>.queue`.
 
-| | g6.2xlarge | g6.12xlarge |
-|---|---|---|
-| **`$M`** | `aws_g6_2x` | `aws_g6_12x` |
-| GPU / vCPU / RAM | 1 × L4 / 8 / 32 GiB | 4 × L4 / 48 / 192 GiB |
-| vCPU quota needed (§1) | 8 | 48 (56 for both machines at once) |
-| `ssh` name (§1) | `censor-aws-2x` | `censor-aws` |
-| on demand, us-east-1 | ≈ $0.98/h | ≈ $4.60/h |
-| jobs side by side at the start (2 per GPU) | 2 | 8 |
-| work list | 120 jobs: X02 and the X13 baselines on COCO | 254 jobs: X02 and the X13 baselines on Flickr + CIFAR, X16P |
-| time and cost **if an L4 = the laptop GPU** (not measured yet) | ≈ 104 h, ≈ $102 | ≈ 55 h, ≈ $255 |
+| Name | Machine | Phase 1 work | Jobs | Hours (estimate) |
+|---|---|---|---|---|
+| **alpha** (set up 2026-12-15) | g6.2xlarge: 1 × L4, 8 vCPU, 32 GiB | COCO: X02, then the X13 baselines | 120 | ≈ 78 |
+| **beta** | the same | Flickr: the same | 120 | ≈ 78 |
+| **gamma** | the same | CIFAR: the same | 120 | ≈ 78 |
+| **laptop** | RTX 5070 Ti, WSL | X16P | 14 | ≈ 15 |
 
-**They bill by the hour from launch until you stop them**, idle or not; other regions cost more. §3 stops the machine by
-itself when the work is done.
+Each AWS machine costs ≈ $0.98/h (us-east-1) **from launch until it stops**, idle or not. The run command in §3 stops it
+when its work is done.
 
-## 1. Launch and connect (once per machine)
+## Order of work
+
+1. alpha: §3 now (first the two lines under "alpha").
+2. beta and gamma: §1 → §2 → §3.
+3. Laptop: §4.
+4. All: §5 to watch, §6 once a day.
+5. When X02 is done on all three (≈ 2 days): §7.
+
+## 1. Launch and connect (beta, gamma)
 
 In the AWS console:
 
-1. **Quota** (do this first, it can take a day): Service Quotas → Amazon EC2 → *Running On-Demand G and VT instances* must
-   be at least the number in the table, in your region.
-2. **Launch instance**:
-   - AMI: *Deep Learning Base OSS Nvidia Driver GPU AMI (Ubuntu 22.04)*, which brings the NVIDIA driver.
-   - Type: `g6.2xlarge` or `g6.12xlarge`. Key pair: create one and download the `.pem` (one key can serve both).
-   - Network: allow SSH from *My IP* only.
-   - Storage: root volume **200 GB gp3** (100 GB is enough for the g6.2xlarge). Everything lives there, because the
-     instance's own NVMe disks are wiped when it stops.
-   - Advanced details → Shutdown behavior: **Stop** (not Terminate).
+1. **Quota**: Service Quotas → Amazon EC2 → *Running On-Demand G and VT instances* ≥ **24** vCPU for three machines (8
+   each). Ask early, it can take a day.
+2. **Launch instance**, as for alpha:
+   - AMI *Deep Learning Base OSS Nvidia Driver GPU AMI (Ubuntu 22.04)*, type `g6.2xlarge`, alpha's key pair.
+   - SSH from *My IP* only. Root volume ≥ **100 GB gp3** (the instance's own NVMe disk is wiped when it stops).
+   - Advanced details → Shutdown behavior: **Stop** (not Terminate). Name it beta / gamma.
 
-On the personal laptop, in WSL (for the g6.12xlarge write `Host censor-aws`; results are fetched through this name):
+On the laptop, in WSL, once for all three (fill in the addresses):
 
 ```bash
 mkdir -p ~/.ssh && chmod 700 ~/.ssh
 cp /mnt/c/Users/<user>/Downloads/<key>.pem ~/.ssh/censor-aws.pem && chmod 600 ~/.ssh/censor-aws.pem
 cat >> ~/.ssh/config <<'CFG'
-Host censor-aws-2x
-  HostName <public IPv4 of the instance>
+Host censor-alpha
+  HostName <public IPv4 of alpha>
+Host censor-beta
+  HostName <public IPv4 of beta>
+Host censor-gamma
+  HostName <public IPv4 of gamma>
+Host censor-alpha censor-beta censor-gamma
   User ubuntu
   IdentityFile ~/.ssh/censor-aws.pem
   ServerAliveInterval 60
 CFG
 chmod 600 ~/.ssh/config
-ssh censor-aws-2x nvidia-smi                           # must list 1 x NVIDIA L4 (g6.12xlarge: 4)
+for m in alpha beta gamma; do ssh censor-$m hostname; done            # type yes once per machine; 3 names come back
 ```
 
-The public IP changes at every stop / start: update `HostName` then (or attach an Elastic IP).
+A machine gets a new public IP at every stop / start: update its `HostName` then.
 
-## 2. Set up and test (≈ 1 h)
+## 2. Set up (beta, gamma; ≈ 30–45 min each)
 
-`ssh` into the machine, then always work inside `tmux`, so jobs survive a lost connection (`Ctrl-b d` leaves it running,
-`tmux attach` returns):
+`ssh censor-beta`, then (on gamma write `M=gamma`):
 
 ```bash
-echo 'export M=aws_g6_2x' >> ~/.bashrc && source ~/.bashrc                     # g6.12xlarge: aws_g6_12x
-tmux new -s censor
+echo 'export M=beta' >> ~/.bashrc && source ~/.bashrc
+tmux new -s censor                                                     # Ctrl-b d leaves it running, tmux attach returns
 git clone -b vm-alpha-FedCola https://github.com/SRMID4CS/censor.git ~/censor && cd ~/censor
-bash scripts/setup/bootstrap.sh $M 2>&1 | tee -a ~/bootstrap.log               # again after any failure: it resumes
+bash scripts/setup/bootstrap.sh $M 2>&1 | tee -a ~/bootstrap.log       # must print ALL PASS; after a failure: run it again
 source ~/.bashrc
+python scripts/exp/run_local.py --exp S0 --machine $M                  # 15 small jobs, ≈ 10 min
+python scripts/exp/status.py --exp S0 --machine $M --detail            # done 15, failed 0
 ```
 
-It must end with `[selftest] ALL PASS`. Then the test experiment and the packing measurement (≈ 15 min each on one GPU):
+No packing test: alpha showed that 3 jobs side by side is best, and the profiles use it.
 
-```bash
-python scripts/exp/run_local.py --exp S0 --machine $M
-python scripts/exp/status.py --exp S0 --machine $M --detail                    # done 15, failed 0
-bash scripts/bench/pack_curve.sh 1 2 3 4 2>&1 | tee ~/pack_curve.txt           # how many jobs per GPU?
-```
+## 3. Run (alpha, beta, gamma)
 
-Use the count N per GPU where `MACHINE … steps/s` stops growing (by less than ≈ 5 %; with equal speed the smaller one).
-The profile starts at 2 per GPU; for another N pass `--parallel` **GPUs × N** in §3 (g6.2xlarge: N, g6.12xlarge: 4 × N).
-
-## 3. Run
+**alpha** was set up under its first name, so change the name once. This is safe while its queue is running; if it is, leave
+that worker alone and skip the run command below:
 
 ```bash
 cd ~/censor && git pull
+sed -i 's/export M=.*/export M=alpha/' ~/.bashrc && source ~/.bashrc && echo $M          # alpha
+```
+
+Then on every machine, inside `tmux`:
+
+```bash
+cd ~/censor
 python -u scripts/exp/run_local.py --queue $M --machine $M 2>&1 | tee -a ~/queue.log ; sudo shutdown -h +15
 ```
 
-- The jobs run in the order of the queue file; a free slot takes the next job at once.
-- An L4 may well be slower than the laptop GPU: after the first ~10 jobs, read "left … h" in `status.py` and decide
-  whether to go on.
-- When the queue ends, **for any reason**, the machine stops 15 minutes later and the GPU bill with it. To keep it on:
-  `sudo shutdown -c`. The disk and all results stay (a stopped 200 GB volume costs about $16 a month).
-- After a crash or a reboot: the same command again. Finished jobs are skipped, interrupted ones start again.
+- 3 jobs at a time; a free place takes the next job at once. A job of the main type takes ≈ 3 h.
+- When the list ends, **for any reason**, the machine stops 15 minutes later. To keep it on: `sudo shutdown -c`.
+- After a crash or a stop: the same command again. Finished jobs are skipped, interrupted ones start again.
 
-## 4. Watch
+## 4. Run (laptop)
 
-| Command | Shows |
-|---|---|
-| `python scripts/exp/status.py --queue $M --machine $M --detail` | done / running / failed per step, time left; each running or failed job with its GPU, log file and last line |
-| `tail -f ~/queue.log` | one line per finished job |
-| `tail -f ~/censor_runs/runs/<key>/run.log` | one job's own log |
-| `nvidia-smi` / `htop` | every GPU in use? CPU and memory |
-
-| To | Do |
-|---|---|
-| stop after the jobs now running | `touch ~/censor_runs/STOP` (remove it before the next start) |
-| stop now | `Ctrl-C` in the tmux window, then `sudo shutdown -c` if you want the machine to stay on |
-| run failed jobs again | read their `run.log` first, then §3 with `--retry-failed` |
-
-## 5. Bring the results home (any time, also while jobs run)
-
-Personal laptop, WSL, in `/mnt/d/repos/censor` with the `censor` env:
+WSL, inside `tmux`. Keep the laptop plugged in and stop Windows from sleeping.
 
 ```bash
-M=aws_g6_2x                                            # or aws_g6_12x
-bash scripts/exp/sync_back.sh $M                       # copies only new small files, rebuilds registry.csv
-python scripts/exp/status.py --queue $M
+cd /mnt/d/repos/censor && conda activate censor
+python -u scripts/exp/run_local.py --queue laptop --machine laptop
+```
+
+While it runs, do not change or pull code in this checkout: its next jobs would refuse to start (then: commit, and run the
+command again). Syncing results (§6) is fine.
+
+## 5. Watch
+
+| Where | Command | Shows |
+|---|---|---|
+| on a machine | `python scripts/exp/status.py --queue $M --machine $M --detail` | done / running / failed, hours left; each running or failed job with its log file and last line |
+| on a machine | `tail -f ~/queue.log` | one line per finished job |
+| on a machine | `tail -f ~/censor_runs/runs/<key>/run.log` | one job's own log |
+| on a machine | `nvidia-smi` | GPU use and memory |
+| on the laptop | `ssh censor-beta tail -n 5 queue.log` | a quick look without logging in |
+
+| To | Do, on that machine |
+|---|---|
+| stop after the jobs now running | `touch ~/censor_runs/STOP` (remove it before the next start) |
+| stop now | `Ctrl-C` in the tmux window, then `sudo shutdown -c` if the machine should stay on |
+| run failed jobs again | read their `run.log` first, then the run command with `--retry-failed` |
+
+## 6. Bring the results home (daily, also while jobs run)
+
+Laptop, WSL, in `/mnt/d/repos/censor` with the `censor` env:
+
+```bash
+for m in alpha beta gamma laptop; do bash scripts/exp/sync_back.sh $m; done       # a stopped machine only gives an ssh error
+for m in alpha beta gamma laptop; do python scripts/exp/status.py --queue $m | tail -1; done
 python scripts/exp/aggregate.py --exp X02
 ```
 
-Run it at least daily. If the machine has already stopped itself: start it in the console, update `HostName`, sync, stop.
+If a machine stopped itself before its last sync: start it in the console, update `HostName`, sync, stop it again.
 
-## 6. New work, and the end
+## 7. Phase 2
 
-- New work or code: plan, edit the queue file, commit and push on the personal laptop; `git pull` on AWS when nothing
-  is running; §3 again.
-- When everything is home (`status.py --queue $M` on the laptop shows all done): **terminate** the instance in the
-  console. That deletes the disk, including the full run folders.
+1. X02 done on alpha, beta and gamma → §6 → decide `clip_schedule` from `results/agg/X02_compare.csv`, and the defence
+   levels from X16P.
+2. On the laptop: replan the later experiments, write the phase 2 work lists, commit, push.
+3. On each AWS machine, **when its phase 1 list has ended**: `git pull`, then the run command of §3 again.
+
+When everything is home (§6 shows all done): **terminate** the instances in the console. That deletes their disks,
+including the full run folders.

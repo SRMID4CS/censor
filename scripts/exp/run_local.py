@@ -2,7 +2,7 @@
 Used as it is on the laptop and on AWS, and inside every Slurm task (make_slurm.py).
 
     python scripts/exp/run_local.py --exp S0 --machine laptop --parallel 2
-    python scripts/exp/run_local.py --queue aws_g6_12x --machine aws_g6_12x            # experiments/queues/*.queue
+    python scripts/exp/run_local.py --queue alpha --machine alpha                      # experiments/queues/*.queue
     python scripts/exp/run_local.py --exp X13 --machine laptop --filter attack=ig,ig_mmgia --limit 10 --dry
 
 Jobs start in queue order, each on the next free slot; slots = --parallel (default gpus x jobs_per_gpu of the profile),

@@ -71,11 +71,13 @@ machines:
     paths_preset: cluster
     internet: OWNER                  # unverified: bash scripts/setup/cluster_checks.sh (login node + one srun)
 
-  aws_g6_2x:                         # owner 2026-12-15; docs/AWS_G6_RUNBOOK.md
+  # Three AWS g6.2xlarge (owner 2026-12-15; docs/AWS_G6_RUNBOOK.md): the same machine three times, one work list each
+  # (experiments/queues/<name>.queue).
+  alpha: &g6_2x
     scheduler: none
     gpu_type: L4 (24 GB)             # g6.2xlarge: 8 vCPU (4 cores), 32 GiB RAM
     gpus: 1
-    jobs_per_gpu: 2                  # start value; measure with pack_curve.sh (4 jobs = ~16 GB of the 32 GB RAM)
+    jobs_per_gpu: 3                  # pack_curve.sh 2026-12-15, steps/s with 1 / 2 / 3 / 4 jobs: 5.0 / 8.2 / 9.5 / 9.7
     omp_threads: 2
     job_hours: 4
     max_wall_hours: 1000
@@ -83,12 +85,26 @@ machines:
     data_root: ~/censor_data/        # on the root EBS volume: survives a stop (the instance NVMe does not)
     output_root: ~/censor_runs
     assets: ~/censor_assets
-    ssh_host: censor-aws-2x          # alias in WSL's ~/.ssh/config on the personal laptop (runbook §1)
+    ssh_host: censor-alpha           # names in WSL's ~/.ssh/config on the personal laptop (runbook §1)
     repo: ~/censor
     paths_preset: cluster
     internet: true
 
-  aws_g6_12x:                        # owner 2026-12-14; docs/AWS_G6_RUNBOOK.md
+  beta:
+    <<: *g6_2x
+    env_spec: cu12                   # repeated: bootstrap.sh reads this line as text, before there is a YAML parser
+    ssh_host: censor-beta
+
+  gamma:
+    <<: *g6_2x
+    env_spec: cu12
+    ssh_host: censor-gamma
+
+  aws_g6_2x:                         # the first name of alpha (2026-12-15); kept so that a worker started with it goes on
+    <<: *g6_2x
+    env_spec: cu12
+
+  aws_g6_12x:                        # g6.12xlarge: not used (alpha / beta / gamma are); it has no work list
     scheduler: none
     gpu_type: 4 x L4 (24 GB)         # g6.12xlarge: 48 vCPU, 192 GiB RAM
     gpus: 4
@@ -105,7 +121,7 @@ machines:
     paths_preset: cluster
     internet: true
 
-  aws_g6:                            # g6.xlarge (not used; aws_g6_12x is)
+  aws_g6:                            # g6.xlarge: not used
     scheduler: none
     gpu_type: L4 (24 GB)
     gpus: 1

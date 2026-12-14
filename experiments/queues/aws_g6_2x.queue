@@ -1,5 +1,0 @@
-# AWS g6.2xlarge work list, top to bottom (EXPERIMENTS.md §0.2). Split by DATASET with aws_g6_12x: every cell, and every
-# paired comparison, stays on one machine. Only jobs that do not wait for the X02 decision (clip_schedule).
-# 2026-12-15: this was cyberserver1.queue; CYBERSERVER1 is on hold.
-X02 dataset=coco
-X13 dataset=coco attack=gifd,gifd_mmgia,ig,ig_mmgia

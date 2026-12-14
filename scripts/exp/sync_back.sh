@@ -3,7 +3,7 @@
 # (prep_experiments B7). Heavy files (the attack's per-layer PNGs, logs, tensors) stay on the machine.
 #
 #   bash scripts/exp/sync_back.sh laptop
-#   bash scripts/exp/sync_back.sh aws_g6_12x [--exp S0]          # safe while jobs run; repeat as often as you like
+#   bash scripts/exp/sync_back.sh alpha [--exp S0]               # safe while jobs run; repeat as often as you like
 #
 # Copies <output_root>/runs/<key>/{DONE,FAILED,RUNNING,job.json,export/**} -> results/runs/<machine>/<key>/ and
 # <output_root>/env_lock/*.txt -> results/env_lock/. Uses ssh_host / output_root from configs/machines.yaml
