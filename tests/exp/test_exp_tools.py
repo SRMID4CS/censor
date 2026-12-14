@@ -284,7 +284,10 @@ def test_tb7_make_slurm_within_qos_caps(tmp_path, monkeypatch):
     assert "#SBATCH --partition=cybersecurity" in s and "#SBATCH --qos=low_gpu" in s
     assert "#SBATCH --array=0-7%1" in s                              # workers, one GPU at a time
     assert "#SBATCH --cpus-per-task=8" in s and "#SBATCH --mem=32G" in s and "#SBATCH --time=23:30:00" in s
-    assert "#SBATCH --output=slurm/logs/" in s and not any("~" in l for l in s.splitlines() if l.startswith("#SBATCH"))
+    assert "#SBATCH --chdir=/tmp" in s and "#SBATCH --output=/tmp/censor_S0_cl_%A_%a.out" in s
+    assert not any("~" in l for l in s.splitlines() if l.startswith("#SBATCH"))          # Slurm does not expand ~
+    assert "LOG=slurm/logs/S0_cl_${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}_$SLURM_ARRAY_TASK_ID.out" in s
+    assert "${LOG%.out}.gpu.csv" in s and "srun" not in s
     assert "--exp S0 --parallel 2 --time-limit 23.25 --job-hours 4.00" in s and "source scripts/setup/env.sh" in s
     assert "--nodelist" not in s
     s = _make_slurm(tmp_path, monkeypatch, _slurm_prof(nodelist="cyberserver1"), "--long")

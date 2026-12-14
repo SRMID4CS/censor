@@ -4,8 +4,7 @@
 # last column stops growing (by < ~5 %), and set jobs_per_gpu in configs/machines.yaml (or pass --jobs-per-gpu / --parallel).
 #
 #   bash scripts/bench/pack_curve.sh 2 3 4 5                                   # AWS, or inside a Slurm job
-#   srun --partition=cybersecurity --qos=low_gpu --gres=gpu:1 --cpus-per-task=8 --mem=32G --time=01:00:00 \
-#        bash scripts/bench/pack_curve.sh 2 3 4 6
+#   bash scripts/setup/gpu_run.sh --time 01:00:00 --cpus 8 --mem 32 -- bash scripts/bench/pack_curve.sh 1 2 3 4   # cluster
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 : "${CENSOR_ASSETS:?source ~/.bashrc first}"

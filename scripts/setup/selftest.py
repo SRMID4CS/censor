@@ -46,7 +46,7 @@ def _imports():
 def _gpu():
     import torch
     if NO_GPU:
-        return "SKIPPED (--no-gpu): run this self-test on a GPU node too (srun, see scripts/setup/cluster_checks.sh)"
+        return "SKIPPED (--no-gpu): run this self-test on a GPU node too (scripts/setup/gpu_run.sh)"
     if not torch.cuda.is_available():
         raise RuntimeError("torch.cuda.is_available() is False")
     major, minor = torch.cuda.get_device_capability(0)

@@ -52,8 +52,7 @@ Then bring the S0 results home (§5) with `~/cluster_checks.txt`, as a test of t
 laptop, 2 side by side give only 4 % more than 1, but the A40 node may differ:
 
 ```bash
-srun --partition=cybersecurity --qos=low_gpu --gres=gpu:1 --cpus-per-task=8 --mem=32G --time=01:00:00 \
-     bash scripts/bench/pack_curve.sh 1 2 3 4
+bash scripts/setup/gpu_run.sh --time 01:00:00 --cpus 8 --mem 32 -- bash scripts/bench/pack_curve.sh 1 2 3 4
 ```
 
 Use the count N where `MACHINE … steps/s` stops growing (by less than ≈ 5 %), as `--jobs-per-gpu N` in §3. With equal
@@ -94,7 +93,8 @@ python scripts/exp/make_slurm.py --queue cyberserver1 --machine cyberserver1 --q
 | `tail -f slurm/logs/cyberserver1_<jobid>_<task>.out` | the worker: one line per finished job |
 | `tail -f ~/censor_runs/runs/<key>/run.log` | one job's own log |
 | `ls ~/censor_runs/runs/<key>/export/` | one job's result files (`result.json`, images, trace) |
-| `srun --jobid <jobid> --overlap nvidia-smi` | GPU use of a running task |
+| `tail slurm/logs/cyberserver1_<jobid>_<task>.gpu.csv` | GPU use and memory of a running task, one line a minute |
+| `bash scripts/setup/gpu_run.sh nvidia-smi` | a GPU node's `nvidia-smi`; only when none of your jobs runs (1 GPU per user) |
 | `sacct -j <jobid> --format=JobID,State,Elapsed,MaxRSS` | finished tasks: state, time, memory |
 
 | To | Do |
@@ -104,7 +104,11 @@ python scripts/exp/make_slurm.py --queue cyberserver1 --machine cyberserver1 --q
 | run failed jobs again | read their `run.log` first, then `make_slurm.py` with `--retry-failed`, and `sbatch` |
 
 `PD` reasons: `Priority` / `Resources` = waiting for a free GPU (normal); `QOSMax…` while another task of yours is
-running = normal, the next task waits its turn.
+running = normal, the next task waits its turn. `QOSMaxMemoryPerUser` on a job you typed yourself = `--mem` is missing.
+
+Use `gpu_run.sh`, not `srun`: here `srun` got a GPU but printed nothing. A task that ends at once without a log in
+`slurm/logs/`: `sacct -j <jobid> --format=JobID,State,ExitCode,NodeList%30` (10 = cannot enter the repo, 13 = cannot
+write the log, 0:53 = Slurm could not open the job's working folder or output file).
 
 ## 5. Bring the results home (any time, also while jobs run)
 

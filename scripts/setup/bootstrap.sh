@@ -6,7 +6,7 @@
 #   bash scripts/setup/bootstrap.sh aws_g6_12x   2>&1 | tee -a ~/bootstrap.log
 #
 # Steps: 1 miniconda (if there is none)  2 the env  3 model weights + offline check  4 data + the laptop's checksums
-# 5 ~/.bashrc lines  6 GPU self-test (through srun on a Slurm machine). Paths come from configs/machines.yaml.
+# 5 ~/.bashrc lines  6 GPU self-test (through gpu_run.sh on a Slurm machine). Paths come from configs/machines.yaml.
 # Needs internet on this node and ~12 GB of disk.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -40,7 +40,7 @@ p = common.machine(sys.argv[1], need=("data_root", "output_root", "assets"))
 e = common.machine_env(p)
 for k in ("CENSOR_DATA_ROOT", "CENSOR_OUTPUT_ROOT", "CENSOR_ASSETS"):
     print(f"export {k}={shlex.quote(e[k])}")
-print(f"SCHED={p['scheduler']} PART={p.get('partition', '')} QOS={p.get('qos', '')} ACCT={p.get('account') or ''}")
+print(f"SCHED={p['scheduler']}")
 PY
 )"
 export PY
@@ -73,7 +73,7 @@ mkdir -p "$CENSOR_OUTPUT_ROOT"
 step "6/6 GPU self-test"
 source scripts/setup/env.sh
 if [ "$SCHED" = slurm ]; then
-  srun ${ACCT:+--account="$ACCT"} --partition="$PART" --qos="$QOS" --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:10:00 "$PY" scripts/setup/selftest.py
+  bash scripts/setup/gpu_run.sh --machine "$M" --cpus 4 --mem 16 -- "$PY" scripts/setup/selftest.py
 else
   "$PY" scripts/setup/selftest.py
 fi

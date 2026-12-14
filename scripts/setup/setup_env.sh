@@ -9,7 +9,7 @@
 #
 # Needs: conda (miniconda) on PATH or in ~/miniconda3, internet on the node that runs it (a login node is fine).
 # No GPU here (a cluster login node): pass --spec (cu12 for A40 / RTX 4090); the self-test then runs with --no-gpu and
-# prints the srun line for the GPU self-test. pip runs with --no-cache-dir (home quotas). Writes env/lock/<host>_pip_freeze.txt. Offline assets: scripts/setup/fetch_assets.sh.
+# prints the command for the GPU self-test. pip runs with --no-cache-dir (home quotas). Writes env/lock/<host>_pip_freeze.txt. Offline assets: scripts/setup/fetch_assets.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 NAME=censor; SPEC=auto; SELFTEST_ONLY=0; NO_SELFTEST=0; TORCH=""; TORCH_INDEX=""
@@ -58,5 +58,5 @@ if [ -n "$CAP" ]; then
 else
   "$PY" scripts/setup/selftest.py --no-gpu
   echo "[setup] no GPU here: run the GPU self-test on a compute node, e.g."
-  echo "  srun --partition=cybersecurity --qos=low_gpu --gres=gpu:1 --cpus-per-task=4 --mem=16G --time=00:10:00 $PY scripts/setup/selftest.py"
+  echo "  bash scripts/setup/gpu_run.sh --cpus 4 --mem 16 -- $PY scripts/setup/selftest.py"
 fi
