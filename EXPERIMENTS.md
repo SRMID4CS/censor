@@ -96,7 +96,7 @@ job); a real GAN job holds ≈ 6.7 GB, so on an L4 3 jobs ≈ 20 of ≈ 22.5 GB:
 | alpha | COCO: X02, then the X13 baselines | 120 | ≈ 207 | ≈ 78 (X02 done after ≈ 47) |
 | beta | Flickr: the same | 120 | ≈ 207 | ≈ 78 |
 | gamma | CIFAR: the same | 120 | ≈ 207 | ≈ 78 |
-| laptop | X16P (14 done in 13.2 h; + 6 stronger levels) | 20 | ≈ 19 | ≈ 19 |
+| laptop | X16P (done 2026-12-15) | 20 | 18.8 | 18.8 |
 
 *Between the phases:* when X02 is done on all three (≈ 2 days), the owner freezes `clip_schedule` (and, from X16P, the
 defence levels); then replan and write the phase 2 work lists. The X13 baselines keep the machines busy meanwhile.
@@ -337,6 +337,7 @@ Needs: X01; `configs/defence/dp_clip.yaml` (d6 calibrated 2026-12-10).
 Cells: CXGIA × {none, dp z 1e-5 / 1e-4 / 1e-3 / 1e-2 / 1e-1, top-k 10 / 1 / 0.1 / 0.01 %} × COCO × 2 proxy ids → 20 jobs.
 Result 2026-12-15 (first 14): LPIPS none 0.486, dp 1e-5/1e-4/1e-3 0.510/0.511/0.553, top-k 10/1/0.1 % 0.509/0.569/0.648
 (IG without a prior ≈ 0.80 on COCO), far from broken, so the owner added dp 1e-2 / 1e-1 and top-k 0.01 % (6 jobs).
+Those: dp 1e-2 / 1e-1 0.739 / 0.783 (≈ broken), top-k 0.01 % 0.722 (close). 20/20 done, 18.8 job-h, 0 failed.
 Est. cost: ≈ 70 GPU-h laptop at the full budget (much less once calibrated). Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X16P

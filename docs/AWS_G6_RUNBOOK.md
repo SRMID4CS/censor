@@ -7,7 +7,7 @@ Plan, hours and phase 2: `EXPERIMENTS.md` §0.2. Work lists: `experiments/queues
 | **alpha** (set up 2026-12-15) | g6.2xlarge: 1 × L4, 8 vCPU, 32 GiB | COCO: X02, then the X13 baselines | 120 | ≈ 78 |
 | **beta** | the same | Flickr: the same | 120 | ≈ 78 |
 | **gamma** | the same | CIFAR: the same | 120 | ≈ 78 |
-| **laptop** | RTX 5070 Ti, WSL | X16P (14 done 2026-12-15 in 13.2 h) + 6 stronger levels | 6 | ≈ 6 |
+| **laptop** | RTX 5070 Ti, WSL | X16P (20/20 done 2026-12-15, 18.8 h) | 0 | free |
 
 Each AWS machine costs ≈ $0.98/h (us-east-1) **from launch until it stops**, idle or not. The run command in §3 stops it
 when its work is done.
