@@ -11,6 +11,7 @@ PY=${PY:-python}
 read -r HOST REPO < <("$PY" -c "
 import sys; sys.path.insert(0, 'scripts/exp'); import common
 p = common.machine('$M', need=('ssh_host', 'repo')); print(p['ssh_host'], p['repo'])")
+[ "$HOST" = none ] && { echo "[sync_code] $M has no ssh route from here: on $M run  cd $REPO && git pull  (after pushing)"; exit 1; }
 git branch -r --contains "$REF" | grep -q . || { echo "[sync_code] $REF is on no remote branch: push it first"; exit 1; }
 CMD="cd $REPO && git fetch --all --tags --quiet && test -z \"\$(git status --porcelain --untracked-files=no)\" && git checkout --quiet $REF && git log -1 --oneline"
 if [ "$HOST" = local ]; then bash -c "$CMD"; else ssh "$HOST" "$CMD"; fi

@@ -249,8 +249,11 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   (pack_curve ran with screening off, ≈ 3 GB a job; a real job holds ≈ 6.7 GB). LPIPS-VGG, 2 COCO proxy ids: none 0.486,
   dp 1e-5 / 1e-4 / 1e-3 0.510 / 0.511 / 0.553, top-k 10 / 1 / 0.1 % 0.509 / 0.569 / 0.648; IG without a prior ≈ 0.80.
   Far from broken, so the owner added dp 1e-2 / 1e-1 and top-k 0.01 % (6 jobs; the first 14 keys unchanged).
-  Those (same evening, 6/6, 0 failed): dp 1e-2 / 1e-1 0.739 / 0.783, top-k 0.01 % 0.722 (PSNR 7.7, the lowest). OWNER:
-  pick the 3 levels per defence for X16.yaml (and X16P.yaml) before the phase 2 queues are written.
+  Those (same evening, 6/6, 0 failed): dp 1e-2 / 1e-1 0.739 / 0.783, top-k 0.01 % 0.722 (PSNR 7.7, the lowest).
+  **Owner 2026-12-15: X16 levels dp z 1e-3 / 1e-2 / 1e-1, top-k 1 / 0.1 / 0.01 %** (X16.yaml; planned with phase 2).
+- Results route, 2026-12-15 (owner): only the school laptop reaches alpha / beta / gamma, and it runs PowerShell only.
+  `scripts/exp/fetch_results.ps1` there (ssh + scp: export_results.py on each machine, archive to Downloads), archives
+  carried to this laptop, `import_results.py <folder> --aggregate X..` here. alpha / beta / gamma: `ssh_host: none`.
 
 ### Next tasks (ordered)
 1. Phase 1 on alpha, beta, gamma (AWS g6.2xlarge) and the laptop: `docs/AWS_G6_RUNBOOK.md`, plan and hours in

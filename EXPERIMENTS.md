@@ -347,12 +347,13 @@ Steps:
   4. export → scp → import, or collect.py
   5. python scripts/exp/aggregate.py --exp X16P
 Done when: LPIPS rises across each defence's levels from ≈ none to ≈ broken.
-Decision after: owner fixes the 3 levels per defence in X16.yaml (and X16P.yaml).
+Decision after: owner fixes the 3 levels per defence in X16.yaml (done 2026-12-15: dp 1e-3 / 1e-2 / 1e-1, top-k 1 / 0.1 / 0.01 %).
 
 ## X16 — Defence analysis            Priority: P3   Paper: new Table + Fig "LPIPS vs strength"   Answers: R2-W3, R2-W2
 Why: robustness to simple defences (non-adaptive attacker; CENSOR in the backlog).
 Needs: X16P, X13.
-Cells: {IG, GIFD, CXGIA} × {none, 3 DP, 3 top-k} × 3 × 10 → 630 jobs (90 shared).
+Cells: {IG, GIFD, CXGIA} × {none, DP z 1e-3 / 1e-2 / 1e-1, top-k 1 / 0.1 / 0.01 %} × 3 × 10 → 630 jobs (90 shared).
+Levels: owner 2026-12-15 from X16P (small effect → clear → ≈ broken).
 Est. cost: ≤ 2 900 GPU-h laptop at the full budget. **Owner OK needed.** Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X16

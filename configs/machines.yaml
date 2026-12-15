@@ -86,7 +86,8 @@ machines:
     data_root: ~/censor_data/        # on the root EBS volume: survives a stop (the instance NVMe does not)
     output_root: ~/censor_runs
     assets: ~/censor_assets
-    ssh_host: censor-alpha           # names in WSL's ~/.ssh/config on the personal laptop (runbook §1)
+    ssh_host: none                   # only the school laptop reaches alpha / beta / gamma (PowerShell, ssh aliases
+                                     # censor-<name>): results via scripts/exp/fetch_results.ps1, code via git pull
     repo: ~/censor
     paths_preset: cluster
     internet: true
@@ -94,12 +95,10 @@ machines:
   beta:
     <<: *g6_2x
     env_spec: cu12                   # repeated: bootstrap.sh reads this line as text, before there is a YAML parser
-    ssh_host: censor-beta
 
   gamma:
     <<: *g6_2x
     env_spec: cu12
-    ssh_host: censor-gamma
 
   aws_g6_2x:                         # the first name of alpha (2026-12-15); kept so that a worker started with it goes on
     <<: *g6_2x

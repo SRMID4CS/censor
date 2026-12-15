@@ -1,7 +1,9 @@
-"""Merge an export archive (export_results.py, made on the cluster) into results/runs/<machine>/, then rebuild
-results/registry.csv (run on the personal laptop).
+"""Merge export archives (export_results.py, made on a machine; scripts/exp/fetch_results.ps1 brings them to the
+school laptop) into results/runs/<machine>/, then rebuild results/registry.csv (run on the personal laptop).
 
     python scripts/exp/import_results.py ~/Downloads/cyberserver1_20261215-0900_S0.tar.gz
+    python scripts/exp/import_results.py /mnt/c/Users/<user>/Downloads/censor_results --aggregate X02 X13
+                                                   # every *.tar.gz in the folder, oldest first, then aggregate.py
     python scripts/exp/import_results.py <file> --no-collect
 
 Per run key the archive's copy wins, unless the local copy is DONE and the archive's is not (an older export
@@ -33,15 +35,27 @@ def marker(names: set[str]) -> str | None:
     return next((m for m in ("DONE", "FAILED", "RUNNING") if m in names), None)
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("archive"); ap.add_argument("--no-collect", action="store_true")
-    a = ap.parse_args()
-    with tarfile.open(a.archive, "r:gz") as tar:
+def archives(paths: list[str]) -> list[Path]:
+    """Files as given; a folder = its *.tar.gz, in name order (export names end in the time, so oldest first)."""
+    out: list[Path] = []
+    for p in map(Path, paths):
+        if p.is_dir():
+            out += sorted(p.glob("*.tar.gz"))
+        elif p.is_file():
+            out.append(p)
+        else:
+            sys.exit(f"[import] not found: {p}")
+    if not out:
+        sys.exit(f"[import] no *.tar.gz in {paths}")
+    return out
+
+
+def import_one(archive: Path) -> None:
+    with tarfile.open(archive, "r:gz") as tar:
         members = [m for m in tar.getmembers() if not m.isdir()]
         bad = [m.name for m in members if not m.isfile() or not any(p.match(m.name) for p in OK)]
         if bad:
-            sys.exit(f"[import] REFUSED: unexpected entries in {a.archive}: {bad[:5]}")
+            sys.exit(f"[import] REFUSED: unexpected entries in {archive}: {bad[:5]}")
         machines = {m.name.split("/")[0] for m in members}
         if len(machines) != 1:
             sys.exit(f"[import] REFUSED: one machine per archive, found {sorted(machines)}")
@@ -78,9 +92,23 @@ def main() -> None:
         ld = common.RESULTS / "env_lock"; ld.mkdir(parents=True, exist_ok=True)
         for m in locks:
             (ld / m.name.split("/")[-1]).write_bytes(tar.extractfile(m).read())
-    print(f"[import] {a.archive} -> results/runs/{mach}/: {stats}")
-    if not a.no_collect:
-        subprocess.run([sys.executable, str(Path(__file__).parent / "collect.py")], check=True)
+    print(f"[import] {archive} -> results/runs/{mach}/: {stats}", flush=True)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("archive", nargs="+", help="archive files and / or folders holding them")
+    ap.add_argument("--no-collect", action="store_true")
+    ap.add_argument("--aggregate", nargs="+", metavar="XID", help="then run aggregate.py --exp XID for each")
+    a = ap.parse_args()
+    for arch in archives(a.archive):
+        import_one(arch)
+    if a.no_collect:
+        return
+    here = Path(__file__).parent
+    subprocess.run([sys.executable, str(here / "collect.py")], check=True)
+    for xid in a.aggregate or []:
+        subprocess.run([sys.executable, str(here / "aggregate.py"), "--exp", xid], check=True)
 
 
 if __name__ == "__main__":

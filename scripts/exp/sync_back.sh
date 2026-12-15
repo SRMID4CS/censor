@@ -3,7 +3,9 @@
 # (prep_experiments B7). Heavy files (the attack's per-layer PNGs, logs, tensors) stay on the machine.
 #
 #   bash scripts/exp/sync_back.sh laptop
-#   bash scripts/exp/sync_back.sh alpha [--exp S0]               # safe while jobs run; repeat as often as you like
+#   bash scripts/exp/sync_back.sh <machine with ssh> [--exp S0]  # safe while jobs run; repeat as often as you like
+# alpha / beta / gamma / cyberserver1 (ssh_host none: only the school laptop reaches them) print the other route:
+# scripts/exp/fetch_results.ps1 on the school laptop, then scripts/exp/import_results.py here.
 #
 # Copies <output_root>/runs/<key>/{DONE,FAILED,RUNNING,job.json,export/**} -> results/runs/<machine>/<key>/ and
 # <output_root>/env_lock/*.txt -> results/env_lock/. Uses ssh_host / output_root from configs/machines.yaml
@@ -17,8 +19,10 @@ read -r HOST OUT < <("$PY" -c "
 import sys; sys.path.insert(0, 'scripts/exp'); import common
 p = common.machine('$M', need=('ssh_host', 'output_root')); print(p['ssh_host'], p['output_root'])")
 if [ "$HOST" = none ]; then
-  echo "[sync_back] $M has no ssh route from here: on $M run  python scripts/exp/export_results.py --machine $M [--exp X],"
-  echo "            copy the archive over, then  python scripts/exp/import_results.py <archive>"; exit 1
+  echo "[sync_back] $M has no ssh route from here. On the school laptop (PowerShell):"
+  echo "              powershell -ExecutionPolicy Bypass -File fetch_results.ps1 -Machines $M      (scripts/exp/fetch_results.ps1)"
+  echo "            (or on $M: python scripts/exp/export_results.py --machine $M, then scp the archive), copy the archives"
+  echo "            here, then:  python scripts/exp/import_results.py <archive or folder> [--aggregate XID ...]"; exit 1
 fi
 [ "$HOST" = local ] || OUT=${OUT#\~/}             # a remote path without ~/ is relative to the remote home
 SRC="$OUT/runs/"; [ "$HOST" = local ] || SRC="$HOST:$OUT/runs/"

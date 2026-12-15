@@ -1,4 +1,5 @@
-"""Pack the SMALL files of a machine's runs into one archive, to carry to the personal laptop (run ON the cluster).
+"""Pack the SMALL files of a machine's runs into one archive, to carry to the personal laptop (run ON the machine;
+for alpha / beta / gamma scripts/exp/fetch_results.ps1 on the school laptop runs it and copies the archive).
 
     python scripts/exp/export_results.py --machine cyberserver1                 # every run
     python scripts/exp/export_results.py --machine cyberserver1 --exp S0        # one experiment's keys
@@ -60,7 +61,7 @@ def main() -> None:
     print(f"[export] {out / name}: {n_keys} run keys, {n_res} results, {(out / name).stat().st_size / 1e6:.2f} MB")
     home = Path.home()
     remote = str((out / name).relative_to(home)) if (out / name).is_relative_to(home) else str(out / name)
-    print(f"[export] school laptop (PowerShell):  scp <you>@cyberserver1head.csit.local:{remote} $HOME\\Downloads\\")
+    print(f"[export] school laptop (PowerShell):  scp <ssh alias of {a.machine}>:{remote} $HOME\\Downloads\\")
     print(f"[export] personal laptop:              python scripts/exp/import_results.py <path>/{name}")
 
 

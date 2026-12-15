@@ -371,3 +371,29 @@ def test_tb8_import_refuses_unexpected_paths(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="REFUSED"):
         import_results.main()
     assert not (tmp_path / "results").exists()
+
+
+def test_tb8_import_folder_oldest_first(tmp_path, monkeypatch):
+    """A folder of archives (fetch_results.ps1 output) is imported in name order: the later export wins."""
+    import export_results, import_results
+    runs = tmp_path / "m" / "runs"
+    k = "d" * 16
+    monkeypatch.setattr(common, "machine", lambda name, need=(): {"name": "m", "output_root": str(tmp_path / "m")})
+    monkeypatch.setattr(common, "RESULTS", tmp_path / "results")
+    folder = tmp_path / "fetched"
+    for stamp, state, lp in (("0900", "RUNNING", 0.0), ("1000", "DONE", 0.4)):
+        _fake_run(runs, k, state, lp)
+        monkeypatch.setattr(export_results.time, "strftime", lambda fmt, s=stamp: f"20261216-{s}")
+        monkeypatch.setattr(sys, "argv", ["x", "--machine", "m", "--out", str(folder)])
+        export_results.main()
+        for mk in ("DONE", "FAILED", "RUNNING"):
+            (runs / k / mk).unlink(missing_ok=True)
+    assert sorted(p.name for p in folder.glob("*.tar.gz")) == ["m_20261216-0900.tar.gz", "m_20261216-1000.tar.gz"]
+    monkeypatch.setattr(sys, "argv", ["x", str(folder), "--no-collect"])
+    import_results.main()
+    dest = tmp_path / "results" / "runs" / "m" / k
+    assert common.state(dest, 24) == "done"
+    assert json.loads((dest / "export" / "result.json").read_text())["lpips"] == 0.4
+    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "empty_or_missing"), "--no-collect"])
+    with pytest.raises(SystemExit, match="not found"):
+        import_results.main()

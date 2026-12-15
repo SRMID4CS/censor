@@ -31,12 +31,14 @@ In the AWS console:
    - SSH from *My IP* only. Root volume ≥ **100 GB gp3** (the instance's own NVMe disk is wiped when it stops).
    - Advanced details → Shutdown behavior: **Stop** (not Terminate). Name it beta / gamma.
 
-On the laptop, in WSL, once for all three (fill in the addresses):
+Only the **school laptop** reaches the machines, and it runs PowerShell only (no WSL, no `.sh`). Once, in PowerShell there
+(skip what is already done for alpha; fill in the addresses):
 
-```bash
-mkdir -p ~/.ssh && chmod 700 ~/.ssh
-cp /mnt/c/Users/<user>/Downloads/<key>.pem ~/.ssh/censor-aws.pem && chmod 600 ~/.ssh/censor-aws.pem
-cat >> ~/.ssh/config <<'CFG'
+```powershell
+New-Item -ItemType Directory -Force $HOME\.ssh | Out-Null
+Copy-Item $HOME\Downloads\<key>.pem $HOME\.ssh\censor-aws.pem
+icacls $HOME\.ssh\censor-aws.pem /inheritance:r /grant:r "$($env:USERNAME):R"     # ssh refuses a key others can read
+Add-Content -Encoding ascii $HOME\.ssh\config @'
 Host censor-alpha
   HostName <public IPv4 of alpha>
 Host censor-beta
@@ -47,10 +49,12 @@ Host censor-alpha censor-beta censor-gamma
   User ubuntu
   IdentityFile ~/.ssh/censor-aws.pem
   ServerAliveInterval 60
-CFG
-chmod 600 ~/.ssh/config
-for m in alpha beta gamma; do ssh censor-$m hostname; done            # type yes once per machine; 3 names come back
+'@
+foreach ($m in 'alpha', 'beta', 'gamma') { ssh censor-$m hostname }        # type yes once per machine; 3 names come back
+Invoke-WebRequest https://raw.githubusercontent.com/SRMID4CS/censor/vm-alpha-FedCola/scripts/exp/fetch_results.ps1 -OutFile $HOME\fetch_results.ps1
 ```
+
+The last line fetches the results script of §6 (download it again when it changes).
 
 A machine gets a new public IP at every stop / start: update its `HostName` then.
 
@@ -113,7 +117,7 @@ command again). Syncing results (§6) is fine.
 | on a machine | `tail -f ~/queue.log` | one line per finished job |
 | on a machine | `tail -f ~/censor_runs/runs/<key>/run.log` | one job's own log |
 | on a machine | `nvidia-smi` | GPU use and memory |
-| on the laptop | `ssh censor-beta tail -n 5 queue.log` | a quick look without logging in |
+| on the school laptop | `ssh censor-beta tail -n 5 queue.log` | a quick look without logging in |
 
 | To | Do, on that machine |
 |---|---|
@@ -123,21 +127,34 @@ command again). Syncing results (§6) is fine.
 
 ## 6. Bring the results home (daily, also while jobs run)
 
-Laptop, WSL, in `/mnt/d/repos/censor` with the `censor` env:
+**School laptop**, PowerShell:
 
-```bash
-for m in alpha beta gamma laptop; do bash scripts/exp/sync_back.sh $m; done       # a stopped machine only gives an ssh error
-for m in alpha beta gamma laptop; do python scripts/exp/status.py --queue $m | tail -1; done
-python scripts/exp/aggregate.py --exp X02
+```powershell
+powershell -ExecutionPolicy Bypass -File $HOME\fetch_results.ps1          # alpha, beta, gamma; or -Machines beta -Exp X02
 ```
 
-If a machine stopped itself before its last sync: start it in the console, update `HostName`, sync, stop it again.
+Per machine it prints the export and its queue's TOTAL line, and puts one archive (≈ 0.3 MB a job) in
+`Downloads\censor_results`. A stopped machine is reported and skipped. Carry that folder to the personal laptop (USB,
+OneDrive, …), e.g. to `C:\Users\<user>\Downloads\censor_results`.
+
+**Personal laptop**, WSL, in `/mnt/d/repos/censor` with the `censor` env:
+
+```bash
+bash scripts/exp/sync_back.sh laptop                                                  # the laptop's own runs
+python scripts/exp/import_results.py /mnt/c/Users/<user>/Downloads/censor_results --aggregate X02 X13
+for m in alpha beta gamma laptop; do python scripts/exp/status.py --queue $m | tail -1; done
+```
+
+Old archives can stay in the folder: importing one again changes nothing, and a newer one wins. `sync_back.sh alpha`
+only prints this route (the machines have `ssh_host: none`).
+
+If a machine stopped itself before its last fetch: start it in the console, update `HostName`, fetch, stop it again.
 
 ## 7. Phase 2
 
 1. X02 done on alpha, beta and gamma → §6 → decide `clip_schedule` from `results/agg/X02_compare.csv`, and the defence
    levels from X16P.
-2. On the laptop: replan the later experiments, write the phase 2 work lists, commit, push.
+2. On the personal laptop: replan the later experiments, write the phase 2 work lists, commit, push.
 3. On each AWS machine, **when its phase 1 list has ended**: `git pull`, then the run command of §3 again.
 
 When everything is home (§6 shows all done): **terminate** the instances in the console. That deletes their disks,
