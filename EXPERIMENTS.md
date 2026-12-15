@@ -28,7 +28,7 @@ Personal laptop (WSL):
 1. `python scripts/exp/plan.py --exp <XID>` → `experiments/manifests/<XID>.csv`. Read the job count, and the keys it
    shares with other experiments (those run once). Then `git add experiments/manifests/<XID>.csv && git commit && git push`
    (from Git Bash).
-2. Local run: `python scripts/exp/run_local.py --exp <XID> --machine laptop --parallel 2 [--filter attack=cxgia]`.
+2. Local run: `python scripts/exp/run_local.py --exp <XID> --machine laptop [--filter attack=cxgia]`.
 3. `python scripts/exp/status.py --exp <XID> --machine laptop` → done / running / failed / pending.
 4. `python scripts/exp/collect.py` → `results/registry.csv`.
 5. `python scripts/exp/aggregate.py --exp <XID>` → `results/agg/<XID>_*.csv` (mean ± sd, bootstrap CI, paired Wilcoxon,
@@ -85,7 +85,9 @@ resolved steps × restarts; keys shared with an earlier def counted once. GPU-h 
 **Plan for alpha, beta, gamma (AWS g6.2xlarge) and the laptop (2026-12-15).** One dataset per AWS machine, so every cell
 and every paired comparison stays on one machine, and jobs shared by two experiments run once. Job-h = the laptop GPU-h
 of the table plus class screening (≈ 6 min per GAN job). Measured (`pack_curve.sh`): an L4 does 9.5 steps/s with 3 jobs
-side by side, the laptop 7.2 with 2, so AWS hours = job-h / 2 / 1.32 and laptop hours = job-h / 2.
+side by side, the laptop 7.2 with 2, so AWS hours = job-h / 2 / 1.32. The laptop runs one job at a time: X16P took
+13.2 h for 14 jobs (≈ 55 min each), so laptop hours ≈ job-h / 2.2. pack_curve ran with class screening off (≈ 3 GB a
+job); a real GAN job holds ≈ 6.7 GB, so on an L4 3 jobs ≈ 20 of ≈ 22.5 GB: check `nvidia-smi` on the first jobs.
 
 *Phase 1: work lists ready (`experiments/queues/`), nothing to wait for.*
 
@@ -94,7 +96,7 @@ side by side, the laptop 7.2 with 2, so AWS hours = job-h / 2 / 1.32 and laptop 
 | alpha | COCO: X02, then the X13 baselines | 120 | ≈ 207 | ≈ 78 (X02 done after ≈ 47) |
 | beta | Flickr: the same | 120 | ≈ 207 | ≈ 78 |
 | gamma | CIFAR: the same | 120 | ≈ 207 | ≈ 78 |
-| laptop | X16P | 14 | ≈ 29 | ≈ 15 |
+| laptop | X16P (14 done in 13.2 h; + 6 stronger levels) | 20 | ≈ 19 | ≈ 19 |
 
 *Between the phases:* when X02 is done on all three (≈ 2 days), the owner freezes `clip_schedule` (and, from X16P, the
 defence levels); then replan and write the phase 2 work lists. The X13 baselines keep the machines busy meanwhile.
@@ -137,7 +139,7 @@ Cells: 5 attacks × {COCO, Flickr, CIFAR} × 1 target (id 10), tiny budgets → 
 Est. cost: 0.2 GPU-h laptop. Suggested machine: every machine once.
 Steps:
   1. python scripts/exp/plan.py --exp S0
-  2. (laptop)  python scripts/exp/run_local.py --exp S0 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp S0 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp S0 --machine cyberserver1 && sbatch slurm/S0_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp S0 --machine <machine>
   4. cluster: export_results.py → scp → import_results.py (§0.1); laptop: python scripts/exp/collect.py
@@ -152,7 +154,7 @@ Cells: {d6, ResNet-d6} × 5 attacks × COCO × 1 proxy id, 2 600 steps, 1 restar
 Est. cost: ≈ 2.8 GPU-h laptop. Suggested machine: laptop.
 Steps:
   1. python scripts/exp/plan.py --exp R0
-  2. (laptop)  python scripts/exp/run_local.py --exp R0 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp R0 --machine laptop
   3. python scripts/exp/status.py --exp R0 --machine laptop
   4. python scripts/exp/collect.py
   5. python scripts/exp/aggregate.py --exp R0   (compare rd6 vs d6 per attack; look at the PNGs in results/runs/laptop/<key>/export/)
@@ -170,7 +172,7 @@ Est. cost: ≈ 36 GPU-h laptop, 1 job at a time (≈ 2.4 h per GAN job with the 
 in parallel. **Owner OK needed.** Suggested machine: cyberserver1, or the laptop.
 Steps:
   1. python scripts/exp/plan.py --exp X01
-  2. (laptop)  python scripts/exp/run_local.py --exp X01 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X01 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X01 --machine cyberserver1 && sbatch slurm/X01_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X01 --machine <machine>
   4. export → scp → import (cluster), or collect.py (laptop)
@@ -190,7 +192,7 @@ Cells: d6 × 4 candidates (`configs/msgi/candidates_fedcola_d6.yaml`) × 3 datas
 Est. cost: ≈ 7 GPU-h laptop. Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X05
-  2. (laptop)  python scripts/exp/run_local.py --exp X05 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X05 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X05 --machine cyberserver1 && sbatch slurm/X05_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X05 --machine <machine>
   4. export → scp → import, or collect.py
@@ -208,7 +210,7 @@ Cells: X05's d6 candidates × COCO × 2 proxy ids at the paper's MSGI budget (5 
 Est. cost: ≈ 4 GPU-h laptop. Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X05R
-  2. (laptop)  python scripts/exp/run_local.py --exp X05R --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X05R --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X05R --machine cyberserver1 && sbatch slurm/X05R_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X05R --machine <machine>
   4. export → scp → import, or collect.py
@@ -225,7 +227,7 @@ Cells: 4 text candidates × d6 × {COCO, Flickr} × 5 proxy ids, probes as X05 �
 Est. cost: ≈ 4 GPU-h laptop. Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X06
-  2. (laptop)  python scripts/exp/run_local.py --exp X06 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X06 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X06 --machine cyberserver1 && sbatch slurm/X06_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X06 --machine <machine>
   4. export → scp → import, or collect.py
@@ -242,7 +244,7 @@ Cells: d6 × 4 image candidates × 3 datasets × 10 eval ids, probe budget → 1
 Est. cost: ≈ 13 GPU-h laptop. Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X07
-  2. (laptop)  python scripts/exp/run_local.py --exp X07 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X07 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X07 --machine cyberserver1 && sbatch slurm/X07_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X07 --machine <machine>
   4. export → scp → import, or collect.py
@@ -261,7 +263,7 @@ Cells: {none = GIFD, constant, cosine_t, exp_conf, warmup_conf, GIFD+MMGIA} × 3
 Est. cost: ≤ 960 GPU-h laptop at the full budget; the real figure comes from X01. **Owner OK needed.** Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X02
-  2. (laptop)  python scripts/exp/run_local.py --exp X02 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X02 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X02 --machine cyberserver1 && sbatch slurm/X02_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X02 --machine <machine>
   4. export → scp → import, or collect.py
@@ -290,7 +292,7 @@ Cells: 5 methods × 3 datasets × 20 eval ids → 300 jobs (90 shared with X02).
 Est. cost: ≤ 1 120 GPU-h laptop at the full budget. **Owner OK needed.** Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X13
-  2. (laptop)  python scripts/exp/run_local.py --exp X13 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X13 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X13 --machine cyberserver1 && sbatch slurm/X13_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X13 --machine <machine>
   4. export → scp → import, or collect.py
@@ -306,7 +308,7 @@ cells: matching weight 0, constant λ, 1 restart (Phase C report §3).
 Est. cost: ≤ 480 GPU-h laptop at the full budget. **Owner OK needed.** Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X09
-  2. (laptop)  python scripts/exp/run_local.py --exp X09 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X09 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X09 --machine cyberserver1 && sbatch slurm/X09_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X09 --machine <machine>
   4. export → scp → import, or collect.py
@@ -321,7 +323,7 @@ Cells: CXGIA, −CLIP (= GIFD), −MSGI (def subsets), −CWSF (constant λ), �
 Est. cost: ≤ 1 120 GPU-h laptop at the full budget. **Owner OK needed.** Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X10
-  2. (laptop)  python scripts/exp/run_local.py --exp X10 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X10 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X10 --machine cyberserver1 && sbatch slurm/X10_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X10 --machine <machine>
   4. export → scp → import, or collect.py
@@ -332,11 +334,13 @@ Decision after: none.
 ## X16P — Defence grid pilot            Priority: P3   Paper: none   Answers: R2-W3
 Why: confirm the strength grid spans "no effect → attack broken" before X16.
 Needs: X01; `configs/defence/dp_clip.yaml` (d6 calibrated 2026-12-10).
-Cells: CXGIA × {none, dp z 1e-5 / 1e-4 / 1e-3, top-k 10 / 1 / 0.1 %} × COCO × 2 proxy ids → 14 jobs.
+Cells: CXGIA × {none, dp z 1e-5 / 1e-4 / 1e-3 / 1e-2 / 1e-1, top-k 10 / 1 / 0.1 / 0.01 %} × COCO × 2 proxy ids → 20 jobs.
+Result 2026-12-15 (first 14): LPIPS none 0.486, dp 1e-5/1e-4/1e-3 0.510/0.511/0.553, top-k 10/1/0.1 % 0.509/0.569/0.648
+(IG without a prior ≈ 0.80 on COCO), far from broken, so the owner added dp 1e-2 / 1e-1 and top-k 0.01 % (6 jobs).
 Est. cost: ≈ 70 GPU-h laptop at the full budget (much less once calibrated). Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X16P
-  2. (laptop)  python scripts/exp/run_local.py --exp X16P --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X16P --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X16P --machine cyberserver1 && sbatch slurm/X16P_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X16P --machine <machine>
   4. export → scp → import, or collect.py
@@ -351,7 +355,7 @@ Cells: {IG, GIFD, CXGIA} × {none, 3 DP, 3 top-k} × 3 × 10 → 630 jobs (90 sh
 Est. cost: ≤ 2 900 GPU-h laptop at the full budget. **Owner OK needed.** Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X16
-  2. (laptop)  python scripts/exp/run_local.py --exp X16 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X16 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X16 --machine cyberserver1 && sbatch slurm/X16_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X16 --machine <machine>
   4. export → scp → import, or collect.py
@@ -366,7 +370,7 @@ Cells: {IG, CXGIA} × {matched, unrelated k = 5} × {COCO, Flickr} × 10 → 80 
 Est. cost: ≤ 210 GPU-h laptop at the full budget. Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X11
-  2. (laptop)  python scripts/exp/run_local.py --exp X11 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X11 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X11 --machine cyberserver1 && sbatch slurm/X11_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X11 --machine <machine>
   4. export → scp → import, or collect.py
@@ -381,7 +385,7 @@ Cells: CXGIA × {λ_cross, λ_patch, λ_tv, α, τ} × {0.1, 0.3, 3, 10} + base 
 Est. cost: ≤ 140 GPU-h laptop at the full budget. Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X08
-  2. (laptop)  python scripts/exp/run_local.py --exp X08 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X08 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X08 --machine cyberserver1 && sbatch slurm/X08_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X08 --machine <machine>
   4. export → scp → import, or collect.py
@@ -397,7 +401,7 @@ Cells: 5 methods × 3 datasets × 10 eval ids on `resnet18_full_d6` (patch prior
 Est. cost: ≤ 800 GPU-h laptop at the full budget. **Owner OK needed.** Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X18
-  2. (laptop)  python scripts/exp/run_local.py --exp X18 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X18 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X18 --machine cyberserver1 && sbatch slurm/X18_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X18 --machine <machine>
   4. export → scp → import, or collect.py
@@ -412,7 +416,7 @@ Cells: {GIFD, IG+MMGIA, CXGIA} × 3 × 10 on `fedcola_d12`, paper subsets → 90
 Est. cost: ≤ 480 GPU-h laptop at the full budget. **Owner OK needed.** Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X17
-  2. (laptop)  python scripts/exp/run_local.py --exp X17 --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp X17 --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp X17 --machine cyberserver1 && sbatch slurm/X17_cyberserver1.sbatch
   3. python scripts/exp/status.py --exp X17 --machine <machine>
   4. export → scp → import, or collect.py

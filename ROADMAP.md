@@ -244,6 +244,11 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
     `fetch_assets.sh` left out the CLIP weights on a fresh machine (it now also checks the laptop's model revisions).
   - **New:** `bootstrap.sh` (one command per machine), queue files, worker mode (long Slurm tasks that take job after job),
     one GPU per job slot, atomic claims, `status.py --detail`, `STOP` file, `pack_curve.sh`, profile `aws_g6_12x`.
+- X16P on the laptop, 2026-12-15: 14/14 in 13.2 h, 0 failed, one job at a time (≈ 55 min each). Two real GAN jobs
+  filled the 12 GB card and gave ≈ 3.8 steps/s together vs ≈ 5.9 alone, so the `laptop` profile is now 1 job per GPU
+  (pack_curve ran with screening off, ≈ 3 GB a job; a real job holds ≈ 6.7 GB). LPIPS-VGG, 2 COCO proxy ids: none 0.486,
+  dp 1e-5 / 1e-4 / 1e-3 0.510 / 0.511 / 0.553, top-k 10 / 1 / 0.1 % 0.509 / 0.569 / 0.648; IG without a prior ≈ 0.80.
+  Far from broken, so the owner added dp 1e-2 / 1e-1 and top-k 0.01 % (6 jobs; the first 14 keys unchanged).
 
 ### Next tasks (ordered)
 1. Phase 1 on alpha, beta, gamma (AWS g6.2xlarge) and the laptop: `docs/AWS_G6_RUNBOOK.md`, plan and hours in

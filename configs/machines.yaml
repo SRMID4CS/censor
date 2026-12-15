@@ -5,7 +5,8 @@
 #
 #   scheduler        slurm | none
 #   jobs_per_gpu     attack processes side by side on each GPU (~3 GB GPU + ~4 GB RAM each). Measure per machine with
-#                    scripts/bench/pack_curve.sh (laptop 2026-12-14: 2 side by side = only 1.04x the steps/s of 1)
+#                    scripts/bench/pack_curve.sh (laptop 2026-12-14: 2 side by side = only 1.04x the steps/s of 1). pack_curve runs
+#                    with class screening off (~3 GB a job); a real GAN job with screening holds ~6.7 GB
 #   gpus             GPUs on the machine; run_local.py gives each job one of them
 #   omp_threads      OMP_NUM_THREADS per job (unset = PyTorch's default, one thread per core)
 #   job_hours        assumed length of a job until one has finished (run_local.py --time-limit)
@@ -26,7 +27,7 @@ machines:
     scheduler: none
     gpu_type: RTX 5070 Ti Laptop (12 GB, sm_120)
     gpus: 1
-    jobs_per_gpu: 2
+    jobs_per_gpu: 1                  # 2 real GAN jobs fill the 12 GB and run at ~3.8 steps/s together vs ~5.9 alone (2026-12-15)
     max_wall_hours: 1000
     env_spec: cu128-nightly
     data_root: /mnt/d/repos/censor/data/
@@ -125,7 +126,7 @@ machines:
     scheduler: none
     gpu_type: L4 (24 GB)
     gpus: 1
-    jobs_per_gpu: 2
+    jobs_per_gpu: 1                  # 2 real GAN jobs fill the 12 GB and run at ~3.8 steps/s together vs ~5.9 alone (2026-12-15)
     max_wall_hours: 1000
     env_spec: cu12
     data_root: /home/ubuntu/mnt-disk/repos/censor/data/

@@ -1,5 +1,7 @@
 # X16P — defence grid pilot (P3, before X16): CXGIA on 2 proxy ids, COCO, at every strength. Confirms the grid spans
 # "no visible effect -> attack broken" before the full X16; adjust the levels in X16.yaml (and here) if it does not.
+# 2026-12-15: the first 14 jobs stayed far from broken (top-k 0.1 % LPIPS 0.65, dp 1e-3 0.55; IG no-prior ~0.80), so
+# dp_1e-2, dp_1e-1 and topk_0.01 were added (owner); the first 14 keys are unchanged.
 # Needs configs/defence/dp_clip.yaml (scripts/exp/defence_calibrate.py; d6 done 2026-12-10).
 id: X16P
 name: Defence grid pilot
@@ -20,8 +22,11 @@ axes:
     dp_1e-5:  [attack.flat.defence=dp_gauss, attack.flat.defence_strength=1.0e-5]
     dp_1e-4:  [attack.flat.defence=dp_gauss, attack.flat.defence_strength=1.0e-4]
     dp_1e-3:  [attack.flat.defence=dp_gauss, attack.flat.defence_strength=1.0e-3]
+    dp_1e-2:  [attack.flat.defence=dp_gauss, attack.flat.defence_strength=1.0e-2]
+    dp_1e-1:  [attack.flat.defence=dp_gauss, attack.flat.defence_strength=1.0e-1]
     topk_10:  [attack.flat.defence=topk, attack.flat.defence_strength=10]
     topk_1:   [attack.flat.defence=topk, attack.flat.defence_strength=1]
     topk_0.1: [attack.flat.defence=topk, attack.flat.defence_strength=0.1]
+    topk_0.01: [attack.flat.defence=topk, attack.flat.defence_strength=0.01]
 compare: []
 tables: []

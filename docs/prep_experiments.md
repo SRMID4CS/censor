@@ -151,7 +151,7 @@ Cells: <table of axes> → <N jobs> (n targets × seeds)
 Est. cost: <GPU-h on A100 / laptop, from X01>   Suggested machine: <profile>
 Steps:
   1. python scripts/exp/plan.py --exp <XID>
-  2. (laptop)  python scripts/exp/run_local.py --exp <XID> --machine laptop --parallel 2
+  2. (laptop)  python scripts/exp/run_local.py --exp <XID> --machine laptop
      (Slurm)   python scripts/exp/make_slurm.py --exp <XID> --machine rmit_seg && sbatch slurm/<XID>_rmit_seg.sbatch
   3. python scripts/exp/status.py --exp <XID>
   4. bash scripts/exp/sync_back.sh <machine> --exp <XID>
