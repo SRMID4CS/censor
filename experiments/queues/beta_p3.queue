@@ -1,0 +1,4 @@
+# beta: phase 3 (X14 / X15, owner 2026-12-16: after the mandatory runs), Flickr30k. First train the Flickr victim on
+# this machine (docs/AWS_G6_RUNBOOK.md §8); X15's Flickr cells need its checkpoints. Replan X14 / X15 after the X02 decision.
+X15 dataset=flickr
+X14 dataset=flickr batch=b4

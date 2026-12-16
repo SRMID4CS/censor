@@ -68,6 +68,8 @@ import evaluate
 
 # Phase-1 step 4: geometry read from the victim/generator + preflight gates (pure reads, no RNG)
 from src.models.resolve import has_image_path, image_patch_embed, resolve_patch_size, resolve_txt_shape
+from src.pipeline.batch_match import match_to_ground_truth, per_image_metrics   # F10 (batch > 1)
+from src.models.victim_state import load_victim_state   # F11 (trained victims)
 from src.attack.gates import (assert_batch_size_one, assert_generator_geometry, assert_subsets_nonempty,
                               assert_victim_input_size)
 # Phase-1 step 5: additive run records (new files in the run dir only; pure writes, no RNG)
@@ -359,13 +361,14 @@ def _run(args, variant, records):
     model, model_seed = inversefed.construct_model(config['model'], num_classes=nclass_dict[config['dataset']], num_channels=3, seed=set_seed, args=args)
     records.note(set_seed=set_seed, model_seed=model_seed)   # step 5: B32 — the victim seed actually used
     model.to(**setup)
+    records.note(victim=load_victim_state(model, config, args.model_name, logger))   # F11 (X15): trained victim, if any
 
     # logger.info("Model loaded: {}".format(model))
 
     # Step 4: read from the victim; equals the old --model_name substring rule on every current config
     args.patch_size = resolve_patch_size(model, args.model_name, logger)
     gate_patch_prior(model, config, logger)   # B52: no patch prior on a victim without patches (ResNet image path)
-    assert_batch_size_one(config, logger)
+    assert_batch_size_one(config, logger, variant)   # F10: a batch > 1 only on the joint batch path
     assert_subsets_nonempty(model, config, variant, logger)
 
     # try:
@@ -876,6 +879,7 @@ def _run(args, variant, records):
             Best_layer_num = -1
             text_metrics_mode = config.get('text_metrics', 'clean')   # B16 (src/pipeline/text_metrics.py)
             text_entry_cols = [{} for _ in range(config['num_images'])]   # B16: per result entry, per image
+            batch_records = {}   # F10 (batch > 1): per result entry, the GT matching and per-image metrics
             logger.info("Results obtained: {}".format(result.shape if isinstance(result, torch.Tensor) else len(result)))
             for idx, item in enumerate(result):
                 # Compute stats and save to a table:
@@ -904,6 +908,13 @@ def _run(args, variant, records):
                     feat_mse = -1
                     output_den = torch.clamp(output * ds + dm, 0, 1)
                 else:
+                    if config['num_images'] > 1 and config['model'] == 'FedCola_IMG_TXT':   # F10: pairs -> their GT
+                        perm, match_cost = match_to_ground_truth(torch.clamp(output * ds + dm, 0, 1),
+                                                                 torch.clamp(ground_truth * ds + dm, 0, 1), lpips_loss)
+                        output = output[perm]
+                        if label_best is not None:
+                            label_best = label_best[perm]   # the caption travels with its image
+                        batch_records[file_name] = {"perm": perm, "lpips_cost": match_cost}
                     if config['model'] != 'FedCola_TXT':
                         output_den = torch.clamp(output * ds + dm, 0, 1)
                     ground_truth_den = torch.clamp(ground_truth * ds + dm, 0, 1)
@@ -937,6 +948,9 @@ def _run(args, variant, records):
                         logger.info("output_den's dimension:{}".format(output_den.shape))
                         test_psnr = inversefed.metrics.psnr(output_den, ground_truth_den, factor=1)
                     logger.info(f"Rec. loss: {stats['opt']:2.4f} | MSE: {test_mse:2.4f} | LPIPS(VGG): {lpips_score:2.4f} | LPIPS(ALEX): {lpips_score_a:2.4f} | SSIM: {ssim_score:2.4f} | PSNR: {test_psnr:4.2f} | FMSE: {feat_mse:2.4e} | ")
+                    if file_name in batch_records:   # F10: the metrics of each matched pair
+                        batch_records[file_name]["per_image"] = per_image_metrics(output_den, ground_truth_den, tid_list,
+                                                                                  lpips_loss, lpips_loss_a)
 
                 ouput_dir = os.path.join(save_dir, file_name)
                 
@@ -999,6 +1013,9 @@ def _run(args, variant, records):
                 # first recorded the next experiment's id. All tables record tid_list[0] (the first id of the batch);
                 # target_selection.json holds the full list.
 
+            if batch_records:   # F10: read by scripts/exp/run_one.py (result.json `per_image`)
+                with open(os.path.join(save_dir, f'batch_match_{int(tid_list[0])}.json'), 'w') as f:
+                    json.dump({"target_ids": [int(t) for t in tid_list], "entries": batch_records}, f)
             if Best_layer_num >= 0:
                 inversefed.utils.save_to_table(os.path.join(save_dir), name='Metrics', dryrun=args.dryrun, target_id=int(tid_list[0]), Best_layer_num=Best_layer_num ,**psnrs, **lpips_sc, **lpips_sc_a, **ssim, **mse_i)
             else:

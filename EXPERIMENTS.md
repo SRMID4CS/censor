@@ -127,7 +127,7 @@ P2  X02 (schedule ablation) ──► owner freezes clip_schedule in cxgia.yaml 
      │
 P3  X13 ─► X09 ─► X10 ─► X16P ─► X16 ─► X11          (budget: calibrated; msgi: selected)
 P4  X08   (X18: backlog)
-P5  X17; X14 / X15 / X12 not built (F10 / F11 / F12 need an owner go)
+P5  X17; X14 / X15 (built 2026-12-16, run after the mandatory ones); X12 not built (F12 needs an owner go)
 ```
 
 ---
@@ -426,9 +426,37 @@ Steps:
 Done when: 90/90 DONE, or dropped by the owner (§0.2).
 Decision after: keep or remove Tables IX–XI.
 
-## X14 / X15 / X12 — Batch B > 1, trained victims, unimodal clients            Priority: P5
-Not built: F10 / F11 / F12 need an owner go (`docs/prep_experiments.md` Phase C). Until then they are written
-limitations.
+## X14 — Batch size            Priority: P5 (after the mandatory runs)   Paper: new Table "Batch size"   Answers: R1-M6, R1-M4
+Why: does the attack (and CXGIA's margin) survive a client gradient of B pairs (R1-M4's aggregation proxy)?
+Needs: F10 (built 2026-12-16), the X02 decision (cxgia keys: replan X14 after it), X13 for the B = 1 reference.
+Cells: {IG, IG+MMGIA, GIFD, CXGIA} × B {4, 8} × {COCO, Flickr}; batches of consecutive eval ids: 5 × 4 (all 20 ids),
+2 × 8 (ids 10..160) → 56 jobs. B = 1 = the X13 cells on the same ids.
+How a batch runs: per-pair CLIP terms (pair j = image j + caption j), one BigGAN class row per image (screening scores
+each class with the whole batch generated from it), then the B reconstructed pairs are matched to the ground truth by
+image LPIPS (Hungarian; the caption travels with its image). The victim loss stays the paper's per-pair cosine,
+mean-reduced over the batch. Metrics = the batch mean; per image in result.json `batch.per_image`.
+Est. cost: unmeasured until the first jobs (a B = 8 job ≈ 2–4× a B = 1 job). ≈ 150–250 job-h.
+Steps: replan (`plan.py --exp X14`) after the X02 decision; queues `alpha_p3` / `beta_p3` (B = 4) and `gamma_p3` (B = 8),
+runbook §8; `aggregate.py --exp X14`.
+Done when: 56/56 DONE.
+Decision after: table layout (B = 1 / 4 / 8 per attack and dataset).
+
+## X15 — Trained victims            Priority: P5 (after the mandatory runs)   Paper: new Table "Trained victims"   Answers: R1-M6
+Why: the paper attacks an untrained victim; R1-M6 asks for partially and fully trained models.
+Needs: F11 (built 2026-12-16), training images on the machine (`scripts/fetch_train_data.py`), the X02 decision (replan).
+Victim: `scripts/train/train_victim.py` trains the attack's own untrained victim centrally on FedCola's train split
+(COCO: first 50 000 caption ids ≈ 10 000 images; Flickr30k: train.csv, 50 000 captions of 10 000 images) with a
+symmetric InfoNCE loss (owner: contrastive — the per-pair cosine loss has a collapsed minimum). `partial` = 1 epoch,
+`converged` = lowest validation loss when it stops improving (patience 2). The attacked client keeps batch 1 and the
+per-pair cosine loss. MSGI subsets and budgets stay those tuned on the untrained victim (state this in the paper).
+Cells: {IG, IG+MMGIA, GIFD, CXGIA} × {partial, converged} × {COCO, Flickr} × 10 eval ids → 160 jobs. Untrained = X13.
+Est. cost: ≈ 220 job-h (as X13 per job) + ≈ 1 h training per dataset.
+Steps: runbook §8 (fetch training images, train, run `alpha_p3` / `beta_p3`); `aggregate.py --exp X15`.
+Done when: 160/160 DONE; each cell's victim sha256 is one value (result.json `victim`).
+Decision after: table layout.
+
+## X12 — Unimodal clients            Priority: P5
+Not built: F12 needs an owner go (`docs/prep_experiments.md` Phase C). Until then it is a written limitation.
 
 ---
 

@@ -52,6 +52,19 @@ def _f(x):
         return None
 
 
+def _rows(path: str) -> list[dict]:
+    return list(csv.DictReader(open(path, encoding="utf-8")))
+
+
+def _text_mean(rows: list[dict], keys) -> dict:
+    """F10 (batch > 1): the mean of each text field over the batch's rows (None if a field is not numeric)."""
+    out = {}
+    for k in keys:
+        vals = [_f(r.get(k)) if str(r.get(k)) not in ("True", "False") else float(r.get(k) == "True") for r in rows]
+        out[k] = None if any(v is None for v in vals) or not vals else sum(vals) / len(vals)
+    return out
+
+
 def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, git: dict, wall: float) -> dict:
     """result.json from the attack's own records (no change to the attack loop)."""
     rr_files = glob.glob(str(run_dir / "out" / "*" / "runtime_report.json"))
@@ -75,6 +88,19 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
                       "psnr": _f(met.get(p + "psnr")), "ssim": _f(met.get(p + "ssim")), "mse": _f(met.get(p + "mse_i"))}
     txt_path = ep / "table_Metrics_Text.csv"
     txt = _last_row(str(txt_path)) if txt_path.exists() else {}
+    n_img = int(flat.get("num_images") or 1)
+    bm_path = ep / f"batch_match_{tid}.json"                 # F10: batch > 1 (src/pipeline/batch_match.py)
+    bm = json.loads(bm_path.read_text()) if bm_path.exists() else None
+    txt_keys = ("bleu", "rouge1", "rougeL", "perfect_match", "length_iter", "perf_iter", "inferred_length", "true_length")
+    batch = None
+    if n_img > 1:
+        txt_rows = _rows(str(txt_path))[-n_img:] if txt_path.exists() else []
+        txt = _text_mean(txt_rows, txt_keys)
+        entry = (bm or {}).get("entries", {}).get(pre[:-1], {})
+        per_text = {int(r["target_id"]): {k: r.get(k) for k in ("bleu", "rouge1", "perfect_match")} for r in txt_rows}
+        per_image = [dict(pi, text=per_text.get(pi["target_id"])) for pi in entry.get("per_image", [])]
+        batch = {"size": n_img, "target_ids": (bm or {}).get("target_ids"), "entry": pre[:-1],
+                 "perm": entry.get("perm"), "per_image": per_image}
     es_path = ep / f"early_stop_{tid}.json"
     es = json.loads(es_path.read_text()) if es_path.exists() else {}
     ci_path = ep / f"class_init_{tid}.json"                  # BigGAN class (src/attack/class_init.py)
@@ -86,6 +112,10 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
                       ("es", ep / ("joint_es_converged" if not layers else "es_converged") / f"{tid}_gen.png")):
         if src.exists():
             shutil.copyfile(src, exp / f"{name}.png"); files[name] = f"export/{name}.png"
+    for t in ((batch or {}).get("target_ids") or [])[1:]:     # F10: every image of the batch (matched order)
+        for name, src in (("gt", ep / f"{t}_gt.png"), ("final", png.parent / f"{t}_gen.png")):
+            if src.exists():
+                shutil.copyfile(src, exp / f"{name}_{t}.png"); files[f"{name}_{t}"] = f"export/{name}_{t}.png"
     tr = ep / f"trace_{tid}.jsonl"                            # the run loop writes into its epoch folder
     if tr.exists():                                          # F1: the per-step trace, gzipped (~0.2 MB for GIFD)
         import gzip
@@ -114,6 +144,7 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
                    "clip_lambda_txt": flat.get("CLIP_lambda_txt"), "defense": flat.get("defense_method"),
                    "defense_setting": flat.get("defense_setting"), "img_indices": flat.get("img_indices"),
                    "txt_indices": flat.get("txt_indices"), "num_images": flat.get("num_images"),
+                   "victim_state": flat.get("victim_state", "untrained"),
                    "restarts": flat.get("restarts"), "patch_prior": flat.get("patch_prior"),
                    "patch_prior_form": flat.get("patch_prior_form"), "set_seed": flat.get("set_seed"),
                    "speed": {k: flat.get(k) for k in ("fast_closure", "clip_cache", "cublas_workspace_pin",
@@ -121,11 +152,12 @@ def build_result(run_dir: Path, job: dict, flat: dict, prof: dict, lock: str, gi
                    "class_init": {k: flat.get(k) for k in ("init_ys", "ys_screen", "ys_screen_prob", "ys_lr",
                                                            "ys_tau_end")}},
         "class_init": ci,
+        "victim": (rr.get("notes") or {}).get("victim"),          # F11: untrained, or the trained checkpoint + sha256
         "true_gradient": {"sha256": tg.get("sha256"), "norm": tg.get("norm")},
         "observed_gradient_norm": dfc.get("norm_after", tg.get("norm")),
         "metrics": pick(pre), "metrics_es": pick(es_pre),
-        "text": {k: txt.get(k) for k in ("bleu", "rouge1", "rougeL", "perfect_match", "length_iter", "perf_iter",
-                                          "inferred_length", "true_length")},
+        "text": {k: txt.get(k) for k in txt_keys},
+        "batch": batch,
         "stops": [{side: {k: r.get(side, {}).get(k) for k in ("steps_run", "conv_step", "stop_step", "stop_reason")}
                    for side in ("img", "txt")} for r in es.get("restarts", [])],
         "wall_seconds": round(wall, 1), "attack_wall_seconds": rr.get("wall_seconds"),

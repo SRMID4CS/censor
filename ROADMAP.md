@@ -255,12 +255,30 @@ The practices migration of `docs/REPO_PRACTICES_TRANSFER.md`: **Phase 0** (surve
   `scripts/exp/fetch_results.ps1` there (ssh + scp: export_results.py on each machine, archive to Downloads), archives
   carried to this laptop, `import_results.py <folder> --aggregate X..` here. alpha / beta / gamma: `ssh_host: none`.
 
+- X14 / X15 built, 2026-12-16 (owner: B = 4 / 8; attacks IG, IG+MMGIA, GIFD, CXGIA; COCO + Flickr; partial = 1 epoch,
+  converged = validation plateau; contrastive stand-in trainer; training data downloaded on the machine; run after the
+  mandatory experiments). F10 batch path (B22 above): `src/attack/closure.py` (per-pair CLIP), `class_init.py` (class
+  rows, batch screening), `gates.py`, `src/pipeline/batch_match.py`, result.json `batch`. F11: `src/models/victim_state.py`
+  (flat key `victim_state`, loaded before the true gradient, sha256 in result.json `victim`),
+  `scripts/train/train_victim.py`, `scripts/fetch_train_data.py`. No new key in a planned job: `plan.py --check all`
+  = every manifest at the current CODE_VERSION unchanged (R0 / X01 are historic, p2s); CODE_VERSION unchanged.
+  Checks: tests/attack/test_batch.py; full suite 579 passed, 17 skipped. GPU (`captures/x14_check/`): the 5 S0 COCO
+  jobs rerun at B = 1 with the new code: metrics and true-gradient sha256 IDENTICAL to the earlier laptop results;
+  each X14 attack at B = 4 (S0 tiny budgets, 2 restarts) ran end to end with GT matching and per-image metrics
+  (wall 40 / 62 / 221 / 223 s for ig / ig_mmgia / gifd / cxgia, peak 1.9–4.7 GB; screening gave 8 distinct classes);
+  trainer smoke + overfit (train loss 4.16 -> 0.38 on 448 pairs, plateau rule picked epoch 3); an IG run on a trained
+  checkpoint (loaded before the true gradient, sha256 recorded, gradient differs from the untrained one).
+  Pairing decision (mine, documented): pairs are matched to the ground truth as a whole by image LPIPS (the victim's
+  per-pair loss keeps image j with caption j). Screening at B > 1 scores a class with the whole batch from it.
+
 ### Next tasks (ordered)
 1. Phase 1 on alpha, beta, gamma (AWS g6.2xlarge) and the laptop: `docs/AWS_G6_RUNBOOK.md`, plan and hours in
    EXPERIMENTS.md §0.2. alpha is set up (2026-12-15: self-test ALL PASS, S0 15/15, 3 jobs side by side is best).
 2. After X02: the owner freezes `clip_schedule`; replan X13 (cxgia cells) and the later defs, write the phase 2 queues. Owner
    scope cuts (EXPERIMENTS.md §0.2).
-3. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
+3. Phase 3, after the mandatory runs: replan X14 / X15 after the X02 decision, then runbook §8 (alpha / beta: fetch
+   training images, train the victim, run `<machine>_p3`; gamma: `gamma_p3`).
+4. Phase 2 report: one fix per ledger item, each with its expected numeric effect and a golden re-baseline plan;
    owner decisions first (B01, B04, B05, B11, B13, B32 seed 123, B33, image_norm sharing, IG budget, CIFAR target ids).
 
 ### Backlog (owner 2026-12-10)
@@ -356,7 +374,7 @@ tag `tdsc-before-refactor-v1`; after step 6 most of that code lives in `src/atta
 | B19 | L | `FedAvgReconstructor` super() args wrong | `:2528` | legacy | open (untouched) |
 | B20 | L | StyleGAN2 paths broken | `:661-668,2234,2309` | legacy | open (untouched) |
 | B21 | L | `bn_stat` loop shadows `i` | `:1505` | latent | open |
-| B22 | L | `num_images>1` silently wrong in CLIP/ys paths | B22 sites | batch > 1 | gated (`batch-size-1`, step 4); support for > 1 not built |
+| B22 | L | `num_images>1` silently wrong in CLIP/ys paths | B22 sites | batch > 1 | gated (`batch-size-1`, step 4); **batch path built 2026-12-16 (F10, X14)** on the joint multimodal path only: per-pair CLIP terms, one BigGAN class row per image, GT matching by image LPIPS (`src/pipeline/batch_match.py`); every other path still gated (`batch_unsupported`) |
 | B23 | L | `torch.manual_seed(123)` at import of `defense.py` | `defense.py:23` | reproducibility | open |
 | B24 | M | `txt_shape` hardcoded `(10 or 20, 384)` | `run_joint_mm_rec.py:597-600` (now `src/models/resolve.py`) | new datasets/victims | Phase 1 done: `(seq_len, embed_dim)` from the victim; on mismatch legacy kept + WARNING — make it a hard gate in Phase 2 |
 | B25 | L | `Bimagenet_io_mean` typo | `consts.py:39` | legacy | open (untouched) |

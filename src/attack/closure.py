@@ -260,6 +260,8 @@ class ClosureMixin:
             closure differentiates the dummy caption (`full` only; straight-through surrogate, cross_modal.py)."""
             if clip_grad_mode == 'legacy':
                 return self.compute_clip_embeddings(x_trial_clamp.detach(), recon_sentence)
+            if not isinstance(recon_sentence, str):   # B22 / F10: a batch > 1, one caption per pair
+                return clip_pair_batch(x_trial_clamp, recon_sentence, text_embeds)
             text = self.extract_text_between_tags(recon_sentence)
             cache = self.__dict__.setdefault('_clip_cache', ClipCache()) if self.config.get('clip_cache', False) else None
 
@@ -285,6 +287,54 @@ class ClosureMixin:
             else:
                 z_txt = text_exact()
             return z_img, z_txt
+
+        def clip_pair_batch(x_trial_clamp, sentences, text_embeds):
+            """B22 / F10 (batch > 1): row j of (z_img, z_txt) = (dummy image j, decoded caption j) — the pairing of the
+            victim's per-pair loss. Same rules as clip_pair, row by row; the image branch runs batched. (Legacy CLIP
+            mode is refused for a batch by the batch gate, src/attack/gates.py.)"""
+            texts = [self.extract_text_between_tags(s) for s in sentences]
+            cache = self.__dict__.setdefault('_clip_cache', ClipCache()) if self.config.get('clip_cache', False) else None
+
+            def text_exact(text):
+                if cache is None:
+                    return clip_text_embedding(self.CLIP_model, self.CLIP_processor, text, self.device)
+                return cache.text((id(self.CLIP_model), text),
+                                  lambda: clip_text_embedding(self.CLIP_model, self.CLIP_processor, text, self.device))
+            z_exact = torch.cat([text_exact(t) for t in texts])
+            if img_side:
+                z_img = clip_image_embedding(self.CLIP_model, self.CLIP_processor, x_trial_clamp, self.device)
+                if cache is not None:
+                    cache.image_put(x_trial_clamp, z_img)
+                return z_img, z_exact
+            with torch.no_grad():
+                z_img = cache.image_get(x_trial_clamp) if cache is not None else None
+                if z_img is None:
+                    z_img = clip_image_embedding(self.CLIP_model, self.CLIP_processor, x_trial_clamp, self.device)
+            if clip_grad_mode == 'full' and self.config['init_text'] != 'ground_truth':
+                z_txt = torch.cat([clip_text_embedding_st(self.CLIP_model, self.CLIP_processor, t, text_embeds[j],
+                                                          data_holder.get('bert_embedding').word_embeddings.weight,
+                                                          data_holder.get('bert_tokenizer'), self.config['CLIP_text_tau'],
+                                                          self.device, z_exact=z_exact[j:j + 1])
+                                   for j, t in enumerate(texts)])
+            else:
+                z_txt = z_exact
+            return z_img, z_txt
+
+        def decoded(batch_label, i):
+            """(caption(s), text embeds) the CLIP terms read. One pair: batch_label[i] decoded (the legacy expression).
+            A batch > 1 (B22 / F10): every row, as a list — pair j = dummy image j + dummy caption j."""
+            rows = [batch_label[i]] if batch_label.shape[0] == 1 else list(batch_label)
+            out = []
+            for row in rows:
+                if self.config['init_text'] != 'ground_truth':
+                    sentence, _tokens = de_embed_text(row, bert_embedding=data_holder.get('bert_embedding'),
+                                                      tokenizer=data_holder.get('bert_tokenizer'))
+                else:
+                    sentence = get_text_from_tokens(row, tokenizer=data_holder.get('bert_tokenizer'))
+                out.append(sentence)
+            if batch_label.shape[0] == 1:
+                return out[0], batch_label[i]
+            return out, batch_label
 
         def closure():
             # F1 / F2 (prep Phase C): this side's step context (t, T, layer, restart), set by the joint loops
@@ -419,14 +469,11 @@ class ClosureMixin:
                 if self.config['CLIP_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT':
                     dm, ds = self.mean_std
                     x_trial_clamp = torch.clamp(x_trial * ds + dm, 0, 1)
-                    if self.config['init_text'] != 'ground_truth':
-                        recon_sentence, tokens = de_embed_text(batch_label[i], bert_embedding=data_holder.get('bert_embedding'), tokenizer=data_holder.get('bert_tokenizer'))
-                    else:
-                        recon_sentence = get_text_from_tokens(batch_label[i], tokenizer=data_holder.get('bert_tokenizer'))
+                    recon_sentence, text_embeds = decoded(batch_label, i)   # B22 / F10: a list for a batch > 1
                     if clip_grad_mode == 'legacy':
                         clip_loss = 1 - self.clip_similarity(x_trial_clamp.detach(), recon_sentence, device=self.device)
                     else:
-                        z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, batch_label[i])
+                        z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, text_embeds)
                         clip_loss = 1 - torch.nn.functional.cosine_similarity(z_img, z_txt, dim=-1).mean()
                     rec_loss += clip_side_weight(self.config, indices, self.config['CLIP_loss'], side) * clip_loss
                     losses[6] = clip_loss.item()
@@ -439,16 +486,10 @@ class ClosureMixin:
                     dm, ds = self.mean_std
                     x_trial_clamp = torch.clamp(x_trial * ds + dm, 0, 1)
                     
-                    if self.config['init_text'] != 'ground_truth':
-                        recon_sentence, tokens = de_embed_text(batch_label[i], 
-                                                               bert_embedding=data_holder.get('bert_embedding'), 
-                                                               tokenizer=data_holder.get('bert_tokenizer'))
-                    else:
-                        recon_sentence = get_text_from_tokens(batch_label[i], 
-                                                             tokenizer=data_holder.get('bert_tokenizer'))
-                    
+                    recon_sentence, text_embeds = decoded(batch_label, i)   # B22 / F10: a list for a batch > 1
+
                     # Get CLIP embeddings (Eq. 4)
-                    z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, batch_label[i])
+                    z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, text_embeds)
 
                     # Compute normalized quality weights (Eq. 3)
                     quality_sum = self.quality_img + self.quality_txt
@@ -495,16 +536,10 @@ class ClosureMixin:
                     dm, ds = self.mean_std
                     x_trial_clamp = torch.clamp(x_trial * ds + dm, 0, 1)
                     
-                    if self.config['init_text'] != 'ground_truth':
-                        recon_sentence, tokens = de_embed_text(batch_label[i], 
-                                                               bert_embedding=data_holder.get('bert_embedding'), 
-                                                               tokenizer=data_holder.get('bert_tokenizer'))
-                    else:
-                        recon_sentence = get_text_from_tokens(batch_label[i], 
-                                                             tokenizer=data_holder.get('bert_tokenizer'))
-                    
+                    recon_sentence, text_embeds = decoded(batch_label, i)   # B22 / F10: a list for a batch > 1
+
                     # Get CLIP embeddings (Eq. 4)
-                    z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, batch_label[i])
+                    z_img, z_txt = clip_pair(x_trial_clamp, recon_sentence, text_embeds)
 
                     # Compute global confidence (average of modality confidences)
                     global_confidence = (self.confidence_img + self.confidence_txt) / 2.0

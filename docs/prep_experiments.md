@@ -133,8 +133,8 @@ Supporting scripts:
 | F7 | **Defences** (D6) in a new module: `dp_gauss(clip C, noise z)` with C = median true-gradient norm on pilot targets and noise std z·C; `topk(p)` keeping the largest p % of entries per layer. Applied to the observed gradient only. Strength grid in config. | R2-W3 | noise 0 / p 100 % ≡ no defence (golden) |
 | F8 | **DCBA removal** (D2) | — | presets, docs, `targets.dcba` |
 | F9 | **Unrelated pairs**: also record the caption id in `target_selection.json` | X11 | |
-| F10 | (later, owner go) **Batch B > 1**: per-image ys / latents, per-pair CLIP, Hungarian matching on image LPIPS carrying the paired caption | R1-M6, M4 | L effort; X14 |
-| F11 | (later, owner go) **Trained victims**: load before the attack (B44); proxy trainer = central training with the FedCola per-pair loss for N epochs per dataset; checkpoints at "partial" and "converged" (by validation loss plateau); model state in the run record | R1-M6 | L effort; X15 |
+| F10 | (**built 2026-12-16**, owner go) **Batch B > 1**: per-image ys / latents, per-pair CLIP, Hungarian matching on image LPIPS carrying the paired caption | R1-M6, M4 | L effort; X14 |
+| F11 | (**built 2026-12-16**, owner go) **Trained victims**: load before the attack (B44); proxy trainer = central training with a contrastive (InfoNCE) loss (owner 2026-12-16; the per-pair loss collapses) for N epochs per dataset; checkpoints at "partial" and "converged" (by validation loss plateau); model state in the run record | R1-M6 | L effort; X15 |
 | F12 | (optional) image-only client presets for 3 datasets (B31/B26) | R2-W1 option 2 | X12 |
 
 ---
@@ -223,8 +223,8 @@ Job counts assume N_EVAL = 20, 3 datasets, 1 seed, and d6 unless stated. Costs a
 | XID | name | why | paper | cells |
 |---|---|---|---|---|
 | X17 | Depth (d12) | keeps Tables IX–XI ("depth as implicit defence") | Tables IX–XI | X13's GIFD, IG+CLIP, CXGIA on d12 × 3 × 10 |
-| X14 | Batch B = 4, 8 | R1-M6, R1-M4 (aggregation proxy) | new Table | needs F10. {IG, GIFD, CXGIA} × B × COCO (+1) × 10 |
-| X15 | Trained victims | R1-M6 | new Table | needs F11. {IG, GIFD, CXGIA} × {partial, converged} × 3 × 10 |
+| X14 | Batch B = 4, 8 | R1-M6, R1-M4 (aggregation proxy) | new Table | F10 built. {IG, IG+MMGIA, GIFD, CXGIA} × B {4, 8} × {COCO, Flickr}, batches of the 20 eval ids → 56 jobs (owner 2026-12-16) |
+| X15 | Trained victims | R1-M6 | new Table | F11 built. {IG, IG+MMGIA, GIFD, CXGIA} × {partial, converged} × {COCO, Flickr} × 10 → 160 jobs (owner 2026-12-16) |
 | X12 | Unimodal vs multimodal | R2-W1 option 2 | Table VIII column | needs F12 |
 
 ---

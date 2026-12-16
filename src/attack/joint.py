@@ -85,6 +85,8 @@ class JointMixin:
 
         if self.config['img_recon_method'] == 'GAN_based':  # GAN applying
             self.init_var(None)
+            if self.num_images > 1 and self.generative_model_name == 'BigGAN':   # F10: one class row per image
+                self.ys = [class_init.batch_rows(y, self.num_images) for y in self.ys]
             self.dummy_z_global = [None for _ in range(self.config['restarts'])]
             for trial in range(self.config['restarts']):
                 self.dummy_z_global[trial] = self.init_dummy_z(self.G, self.generative_model_name, self.num_images)

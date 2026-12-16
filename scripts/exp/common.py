@@ -112,7 +112,10 @@ def msgi_overrides(mode: str | None, overrides: list[str]) -> list[str]:
 def expand(d: dict[str, Any]) -> list[dict[str, Any]]:
     """Cartesian product of the axes x targets x seeds. Each axis maps level -> list of Hydra overrides.
     `exclude`: list of partial cells ({axis: level}) to drop. `budget: <name>` appends the per-attack budget of
-    configs/budget/<name>.yaml; `msgi: selected` appends the X05 / X06 subset choice per victim."""
+    configs/budget/<name>.yaml; `msgi: selected` appends the X05 / X06 subset choice per victim.
+    Batch > 1 (F10, X14): a cell with `attack.flat.num_images=B` attacks B consecutive target ids per job; the ids are
+    cut into whole batches (an incomplete tail is dropped) and the job's target_id is the batch's first id (the run
+    loop reads target_id, target_id + increment, ...; plan.py checks that increment equals the id step)."""
     axes = d.get("axes", {})
     names = list(axes)
     excl = d.get("exclude", []) or []
@@ -127,7 +130,11 @@ def expand(d: dict[str, Any]) -> list[dict[str, Any]]:
         if d.get("budget"):
             ov += budget_overrides(d["budget"], ov)
         ov += msgi_overrides(d.get("msgi"), ov)
-        for tid in target_ids(d["targets"]):
+        tids = target_ids(d["targets"])
+        batch = int(_last(ov, "attack.flat.num_images") or 1)
+        if batch > 1:   # F10: one job per whole batch of consecutive ids
+            tids = [tids[k] for k in range(0, len(tids) - batch + 1, batch)]
+        for tid in tids:
             for seed in d.get("seeds", [0]):
                 jobs.append({"xid": d["id"], "cell": cell, "target_id": tid, "seed": int(seed),
                              "overrides": ov + [f"targets.flat.target_id={tid}", "targets.flat.num_exp=1",

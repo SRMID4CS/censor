@@ -4,7 +4,11 @@ Every gate here PASSES on every committed config and every golden run (checked 2
 requires; a config that fails one would otherwise produce a wrong number that looks plausible:
 
   batch-size-1         num_images == 1 whenever the CLIP terms or BigGAN are used (ledger B22: those code
-                       paths index with the batch index, squeeze the batch, and build (1, 1000) class vectors)
+                       paths index with the batch index, squeeze the batch, and build (1, 1000) class vectors),
+                       EXCEPT on the path built for a batch (F10, X14): the joint reconstructor on the multimodal
+                       client with CLIP_grad_mode full / image (per-pair CLIP terms, src/attack/closure.py), one
+                       BigGAN class row per image (src/attack/class_init.py) and GT matching in the run loop
+                       (src/pipeline/batch_match.py); no unrelated pairs, no ground-truth text init
   subset-non-empty     every `fedcola_*` gradient subset the run uses selects >= 1 parameter (an empty subset
                        makes the cosine cost divide by a zero norm -> NaN, silently)
   generator-geometry   BigGAN's z_dim / num_classes equal the values hardcoded in the reconstructor (128 /
@@ -31,15 +35,39 @@ def _clip_terms_on(config: dict[str, Any]) -> list[str]:
             if isinstance(config.get(k), (int, float)) and config.get(k) > 0]
 
 
-def assert_batch_size_one(config: dict[str, Any], logger: logging.Logger) -> None:
+def batch_unsupported(config: dict[str, Any], variant: str | None) -> list[str]:
+    """Why a batch > 1 cannot run on this config (empty list = the F10 batch path covers it)."""
+    why = []
+    if variant != "joint" or config.get("optim") != "joint":
+        why.append(f"variant={variant!r} optim={config.get('optim')!r} (only the joint reconstructor has the batch path)")
+    if config.get("model") != "FedCola_IMG_TXT":
+        why.append(f"model={config.get('model')!r} (only the multimodal client)")
+    if _clip_terms_on(config) and config.get("CLIP_grad_mode", "full") == "legacy":
+        why.append("CLIP_grad_mode=legacy (the legacy CLIP path squeezes the batch)")
+    if config.get("init_text") == "ground_truth":
+        why.append("init_text=ground_truth")
+    off = config.get("unrelated_target_offset", -1)
+    if off is not None and off > 0:
+        why.append(f"unrelated_target_offset={off} (unrelated pairs are built for one pair only)")
+    if config.get("generative_model") not in ("BigGAN", "", None):
+        why.append(f"generative_model={config.get('generative_model')!r}")
+    return why
+
+
+def assert_batch_size_one(config: dict[str, Any], logger: logging.Logger, variant: str | None = None) -> None:
     n = config.get("num_images")
     clip = _clip_terms_on(config)
     gan = config.get("generative_model") == "BigGAN"
+    if n != 1 and (clip or gan) and isinstance(n, int) and n > 1 and not batch_unsupported(config, variant):
+        logger.info(f"[gate] batch-size-1 PASSED (batch path, F10) — num_images={n}; CLIP terms on: {clip or 'none'}; "
+                    f"BigGAN: {gan}; per-pair CLIP, one class row per image, GT matching by LPIPS")
+        return
     if n != 1 and (clip or gan):
+        why = batch_unsupported(config, variant) if isinstance(n, int) and n > 1 else [f"num_images={n!r}"]
         raise ValueError(
             f"BATCH-SIZE-1 GATE FAILED — num_images={n} with {clip + (['BigGAN'] if gan else [])}. The CLIP terms and "
             "the BigGAN class vector only support one sample per gradient (ledger B22); results would be silently "
-            "wrong. Set num_images: 1.")
+            f"wrong. Set num_images: 1. Not covered by the batch path (F10): {'; '.join(why)}.")
     logger.info(f"[gate] batch-size-1 PASSED — num_images={n}; CLIP terms on: {clip or 'none'}; BigGAN: {gan}")
 
 

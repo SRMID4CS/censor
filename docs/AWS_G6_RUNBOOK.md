@@ -157,5 +157,25 @@ If a machine stopped itself before its last fetch: start it in the console, upda
 2. On the personal laptop: replan the later experiments, write the phase 2 work lists, commit, push.
 3. On each AWS machine, **when its phase 1 list has ended**: `git pull`, then the run command of §3 again.
 
+## 8. Phase 3: X14 (batch size) and X15 (trained victims), after the mandatory runs
+
+Before: on the personal laptop, `python scripts/exp/plan.py --exp X14` and `--exp X15` (after the X02 decision: the cxgia
+keys change), commit, push. Work lists: `alpha_p3` (COCO: X15, X14 B = 4), `beta_p3` (Flickr: the same), `gamma_p3`
+(X14 B = 8, both datasets). On each machine, **when its phase 2 list has ended**, in `tmux`:
+
+```bash
+cd ~/censor && git pull
+# alpha (D=coco) and beta (D=flickr) only: the training images (≈ 1.5 GB), then the stand-in victim (≈ 1 h)
+D=coco
+python scripts/fetch_train_data.py --dataset $D
+python -u scripts/train/train_victim.py --dataset $D 2>&1 | tee -a ~/train_$D.log      # partial.pt + converged.pt
+# every machine
+python -u scripts/exp/run_local.py --queue ${M}_p3 --machine $M 2>&1 | tee -a ~/queue.log ; sudo shutdown -h +15
+```
+
+The checkpoints land in `$CENSOR_ASSETS/victims/<model>/<dataset>/` and must stay on that machine: X15's cells read them
+there, and each result records their sha256. Watch and fetch as in §5 / §6 (`fetch_results.ps1`, then
+`import_results.py ... --aggregate X14 X15`). The first batch-8 jobs give the real cost: check `status.py --detail`.
+
 When everything is home (§6 shows all done): **terminate** the instances in the console. That deletes their disks,
 including the full run folders.

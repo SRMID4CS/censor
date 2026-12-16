@@ -1,0 +1,33 @@
+# X14 — batch size (P5, R1-M6, R1-M4 "aggregation proxy"; owner 2026-12-16: B = 4 and 8, after the mandatory runs).
+# Each job attacks one client gradient of B (image, caption) pairs = B consecutive eval ids (5 batches of 4 = all 20
+# ids; 2 batches of 8 = ids 10..160). B = 1 reference: the X13 cells on the same ids (no new jobs). The victim loss is
+# the paper's per-pair cosine, mean-reduced (no cross-sample term), so pairs come back unordered: the run loop matches
+# them to the ground truth by image LPIPS (src/pipeline/batch_match.py); metrics = the batch mean, per image in
+# result.json `batch`. Batch path: src/attack/gates.py (F10). Replan after the clip_schedule freeze (cxgia keys).
+id: X14
+name: Batch size
+priority: P5
+paper: new Table "Batch size"
+answers: [R1-M6, R1-M4]
+targets: eval
+seeds: [0]
+budget: calibrated
+msgi: selected
+fixed:
+  - model=fedcola_d6
+axes:
+  attack:
+    ig:       [attack=ig]
+    ig_mmgia: [attack=ig_mmgia]
+    gifd:     [attack=gifd]
+    cxgia:    [attack=cxgia]
+  batch:
+    b4: [attack.flat.num_images=4]
+    b8: [attack.flat.num_images=8]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+compare:
+  - {axis: attack, level: cxgia, reference: gifd}
+  - {axis: attack, level: ig_mmgia, reference: ig}
+tables: []

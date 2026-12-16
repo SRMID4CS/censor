@@ -1,0 +1,33 @@
+# X15 — trained victims (P5, R1-M6; owner 2026-12-16, after the mandatory runs). The victim is trained by the stand-in
+# trainer (scripts/train/train_victim.py: central, contrastive InfoNCE, FedCola's train split) from the paper's
+# untrained state; `partial` = 1 epoch, `converged` = validation-loss plateau. The attacked client keeps the paper's
+# per-pair cosine loss and batch 1. Untrained reference: the X13 cells on the same ids (no new jobs). Each dataset's
+# cells run on the machine that trained its checkpoints ($CENSOR_ASSETS/victims/..., src/models/victim_state.py).
+# Replan after the clip_schedule freeze (cxgia keys).
+id: X15
+name: Trained victims
+priority: P5
+paper: new Table "Trained victims"
+answers: [R1-M6]
+targets: {use: eval, n: 10}
+seeds: [0]
+budget: calibrated
+msgi: selected
+fixed:
+  - model=fedcola_d6
+axes:
+  attack:
+    ig:       [attack=ig]
+    ig_mmgia: [attack=ig_mmgia]
+    gifd:     [attack=gifd]
+    cxgia:    [attack=cxgia]
+  state:
+    partial:   [+model.flat.victim_state=partial]
+    converged: [+model.flat.victim_state=converged]
+  dataset:
+    coco:   [targets=coco_mm]
+    flickr: [targets=flickr30k_mm]
+compare:
+  - {axis: attack, level: cxgia, reference: gifd}
+  - {axis: attack, level: ig_mmgia, reference: ig}
+tables: []

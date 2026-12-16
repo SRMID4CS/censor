@@ -73,7 +73,9 @@ def test_td4_every_def_composes(xid, monkeypatch):
     if d.get("budget") == "calibrated":
         d["budget"] = "full"
     monkeypatch.setattr(common, "msgi_overrides", lambda mode, ov: [])
-    d["targets"] = {"ids": [common.target_ids(d["targets"])[0]]}
+    ov = [o for lv in d.get("axes", {}).values() for o_list in lv.values() for o in (o_list or [])]
+    batch = max([int(o.split("=", 1)[1]) for o in ov if o.startswith("attack.flat.num_images=")] or [1])
+    d["targets"] = {"ids": common.target_ids(d["targets"])[:batch]}   # one job per cell (one whole batch, F10)
     jobs = common.expand(d)
     assert jobs
     for j in jobs:
