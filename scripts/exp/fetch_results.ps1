@@ -3,6 +3,11 @@
 #
 #   powershell -ExecutionPolicy Bypass -File fetch_results.ps1                         # alpha, beta, gamma, every run
 #   powershell -ExecutionPolicy Bypass -File fetch_results.ps1 -Machines beta -Exp X02
+#   powershell -ExecutionPolicy Bypass -File fetch_results.ps1 -Key $HOME\.ssh\censor-aws.pem   # explicit key
+#
+# -Key: a .pem passed to ssh and scp as -i (with IdentitiesOnly=yes, so only that key is offered). Without it the
+# IdentityFile in $HOME\.ssh\config is used. Windows ssh refuses a key that others can read; fix the file with
+#   icacls <key>.pem /inheritance:r /grant:r "$($env:USERNAME):R"
 #
 # Per machine: ssh censor-<name> runs scripts/exp/export_results.py there (the SMALL files of every run: markers,
 # job.json, export/ with result.json and the PNGs, ~0.3 MB a job) and prints its queue status; scp copies the archive to
@@ -13,8 +18,16 @@
 param(
     [string[]]$Machines = @('alpha', 'beta', 'gamma'),
     [string]$Exp = '',
-    [string]$Dest = (Join-Path $HOME 'Downloads\censor_results')
+    [string]$Dest = (Join-Path $HOME 'Downloads\censor_results'),
+    [string]$Key = ''
 )
+
+$sshOpts = @('-o', 'ConnectTimeout=20')
+if ($Key) {
+    if (-not (Test-Path -LiteralPath $Key -PathType Leaf)) { Write-Error "key not found: $Key"; exit 1 }
+    $Key = (Resolve-Path -LiteralPath $Key).Path
+    $sshOpts += @('-i', $Key, '-o', 'IdentitiesOnly=yes')
+}
 
 $py = '~/miniconda3/envs/censor/bin/python'
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
@@ -27,7 +40,7 @@ foreach ($m in $Machines) {
     Write-Host "== $m ($h)"
     $remote = "cd ~/censor && $py scripts/exp/export_results.py --machine $m $expArg && " +
               "$py scripts/exp/status.py --queue $m --machine $m | tail -n 1"
-    $out = @(ssh -o ConnectTimeout=20 $h $remote)
+    $out = @(ssh @sshOpts $h $remote)
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "$m : ssh or export failed (machine stopped? new public IP -> update HostName in $HOME\.ssh\config)"
         $bad += $m; continue
@@ -39,7 +52,7 @@ foreach ($m in $Machines) {
         $bad += $m; continue
     }
     $file = $Matches[1]
-    scp -q -o ConnectTimeout=20 "${h}:$file" $Dest
+    scp -q @sshOpts "${h}:$file" $Dest
     if ($LASTEXITCODE -ne 0) { Write-Warning "$m : scp of $file failed"; $bad += $m; continue }
     Write-Host "   -> $Dest\$(Split-Path $file -Leaf)"
     $ok += $m
