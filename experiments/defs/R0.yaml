@@ -23,5 +23,5 @@ axes:
     gifd_mmgia: [attack=gifd_mmgia, attack.flat.dcba.total=2600]
     cxgia:      [attack=cxgia, attack.flat.dcba.total=2600]
 compare:
-  - {axis: model, level: rd6, reference: d6}
+  - {axis: model, level: rd6, reference: d6, same_gradient: false}   # B55: a different victim model
 tables: []

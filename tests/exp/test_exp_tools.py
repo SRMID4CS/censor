@@ -263,6 +263,20 @@ def test_tb5_aggregate():
         aggregate.compare(D, _frame(mixed_sha=True))
     with pytest.raises(SystemExit, match="code versions"):
         aggregate.cells(D, _frame(mixed_code=True))
+    assert k["same_gradient"].tolist() == [True]
+
+
+def test_tb5b_aggregate_same_gradient_false():
+    """B55: an axis that changes the true gradient by design (R0 model, X11 pairing) opts out of V4 for that entry only."""
+    d = {"axes": D["axes"], "compare": [{**D["compare"][0], "same_gradient": False}]}
+    k = aggregate.compare(d, _frame(mixed_sha=True))                       # no refusal
+    r = k.iloc[0]
+    assert r["n_pairs"] == 8 and r["same_gradient"] == False and r["lpips_vgg_win"] == 1.0   # noqa: E712
+    both = {"axes": D["axes"], "compare": d["compare"] + D["compare"]}    # the default entry is still checked
+    with pytest.raises(SystemExit, match="sha256"):
+        aggregate.compare(both, _frame(mixed_sha=True))
+    with pytest.raises(SystemExit, match="same_gradient"):
+        aggregate.compare({"axes": D["axes"], "compare": [{**D["compare"][0], "same_gradient": "no"}]}, _frame())
 
 
 def test_tb6_machine_profiles():

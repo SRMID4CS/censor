@@ -22,5 +22,5 @@ axes:
     coco:   [targets=coco_mm]
     flickr: [targets=flickr30k_mm]
 compare:
-  - {axis: pairing, level: unrelated, reference: matched}
+  - {axis: pairing, level: unrelated, reference: matched, same_gradient: false}   # B55: a different victim caption
 tables: []

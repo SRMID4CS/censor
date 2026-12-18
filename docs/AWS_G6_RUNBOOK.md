@@ -182,8 +182,7 @@ python -u scripts/exp/run_local.py --queue ${M}_p2 --machine $M 2>&1 | tee -a ~/
   24). A CXGIA job's log shows `[clip_txt_gate] restart r: text-side CLIP term off at text step t` once per restart. The
   first d12 (X17) and batch-8 (X14) jobs give their real cost.
 - The list ending stops the machine 15 min later, as in §3. After a crash or a stop: the same `run_local` line again.
-- Fetch daily as in §6 (`fetch_results.ps1`, then `import_results.py <folder> --aggregate X13 X10 X09 X16 X08 X17 X14 X15`;
-  X11 only after B55 is fixed).
+- Fetch daily as in §6 (`fetch_results.ps1`, then `import_results.py <folder> --aggregate X13 X10 X09 X16 X11 X08 X17 X14 X15`).
 
 When everything is home (§6 shows all done): **terminate** the instances in the console. That deletes their disks,
 including the full run folders.

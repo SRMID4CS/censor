@@ -11,6 +11,10 @@ compare:  for each `compare` entry of the definition (level vs reference on one 
           of matched targets where the level is better; LPIPS lower = better).
 Refuses: a cell mixing code versions; a matched pair whose true gradients differ (same GPU type: sha256; different
 GPU types: norm, relative 1e-3) — the methods did not attack the same thing (V4). Warns: a cell mixing GPU types.
+B55: a `compare` entry whose axis changes the victim's gradient BY DESIGN (a different victim model, R0; a different
+victim caption, X11 `pairing: unrelated`) sets `same_gradient: false`: V4 is skipped for that entry only, and its rows
+carry `same_gradient = False` (every other row True) so a table can label them. The pairs still share every other axis,
+the target id and the seed.
 """
 from __future__ import annotations
 
@@ -78,11 +82,14 @@ def compare(d: dict, df: pd.DataFrame) -> pd.DataFrame:
     out = []
     for c in d.get("compare", []) or []:
         ax, lv, ref = c["axis"], c["level"], c["reference"]
+        same = c.get("same_gradient", True)                  # B55: false = the axis changes the true gradient by design
+        if not isinstance(same, bool):
+            raise SystemExit(f"[aggregate] compare {lv} vs {ref}: same_gradient={same!r} must be true or false")
         others = [a for a in axes if a != ax]
         A = df[df[ax] == lv].set_index(others + ["target_id", "seed"])
         B = df[df[ax] == ref].set_index(others + ["target_id", "seed"])
         both = A.index.intersection(B.index)
-        for idx in both:                                     # V4: the pair attacked the same true gradient
+        for idx in (both if same else []):                   # V4: the pair attacked the same true gradient
             a, b = A.loc[idx], B.loc[idx]
             same_gpu = a["gpu"] == b["gpu"]
             if same_gpu and a["tg_sha256"] != b["tg_sha256"]:
@@ -94,7 +101,8 @@ def compare(d: dict, df: pd.DataFrame) -> pd.DataFrame:
         groups = [()] if not others else sorted({i[:len(others)] for i in both})
         for gkey in groups:
             sel = [i for i in both if i[:len(others)] == gkey]
-            row = {"axis": ax, "level": lv, "reference": ref, **dict(zip(others, gkey)), "n_pairs": len(sel)}
+            row = {"axis": ax, "level": lv, "reference": ref, **dict(zip(others, gkey)), "n_pairs": len(sel),
+                   "same_gradient": same}
             for m, better in METRICS.items():
                 x = pd.to_numeric(A.loc[sel, m], errors="coerce").to_numpy(dtype=float)
                 y = pd.to_numeric(B.loc[sel, m], errors="coerce").to_numpy(dtype=float)
@@ -123,6 +131,10 @@ def main() -> None:
     od = a.out_dir or common.RESULTS / "agg"; od.mkdir(parents=True, exist_ok=True)
     c = cells(d, df); c.to_csv(od / f"{a.exp}_cells.csv", index=False)
     k = compare(d, df); k.to_csv(od / f"{a.exp}_compare.csv", index=False)
+    for c_ in d.get("compare", []) or []:
+        if c_.get("same_gradient", True) is False:
+            print(f"[aggregate] note: {c_['level']} vs {c_['reference']} on '{c_['axis']}': different true gradients by "
+                  "design (same_gradient: false, B55); V4 skipped, rows labelled")
     print(f"[aggregate] {a.exp}: {len(df)} jobs in {len(c)} cells -> {od}/{a.exp}_cells.csv; "
           f"{len(k)} paired comparisons -> {od}/{a.exp}_compare.csv")
     show = [x for x in list(d.get("axes", {})) + ["n", "lpips_vgg_mean", "lpips_vgg_sd", "psnr_mean", "ssim_mean"]]
