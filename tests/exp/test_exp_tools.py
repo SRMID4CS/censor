@@ -150,13 +150,17 @@ def test_tb9_queue(tmp_path, monkeypatch):
 
 
 def test_tb9_committed_queues():
-    """The machines' queues name real cells, and no job is on two machines."""
+    """The machines' queues name real cells, and no job is on two machines (`<machine>[_pN].queue`: the phases of one
+    machine may share keys, e.g. X10 no_clip = an X13 gifd run; that machine runs it once)."""
     keys = {q.stem: {r["run_key"] for r in common.select_jobs(None, q.stem)} for q in common.QUEUES.glob("*.queue")}
     assert all(keys.values())
-    names = sorted(keys)
+    machines: dict[str, set] = collections.defaultdict(set)
+    for name, ks in keys.items():
+        machines[name.split("_")[0]] |= ks
+    names = sorted(machines)
     for i, x in enumerate(names):
         for y in names[i + 1:]:
-            assert not keys[x] & keys[y], (x, y)
+            assert not machines[x] & machines[y], (x, y)
 
 
 def _worker(tmp_path, monkeypatch, gpus, n, *extra, env=None):

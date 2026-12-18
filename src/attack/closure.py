@@ -37,7 +37,8 @@ from utils.text_utils import de_embed_text, get_text_from_tokens
 
 from src.attack import fast_match as fm
 from src.attack.clip_cache import ClipCache
-from src.attack.constants import CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, CLIP_SCHEDULES, imsize_dict
+from src.attack.constants import (CLIP_CONF_DECAYS, CLIP_CONF_SCHEDULES, CLIP_GRAD_MODES, CLIP_SCHEDULES, CLIP_TXT_GATES,
+                                  imsize_dict)
 from src.attack.cross_modal import clip_image_embedding, clip_text_embedding, clip_text_embedding_st
 from src.attack.costs import reconstruction_costs
 from src.attack.priors import patch_prior, patch_prior_loss  # noqa: F401 (patch_prior_loss: the frozen closure's global, T7d)
@@ -185,6 +186,26 @@ class ClosureMixin:
                     c_txt = fm.confidence(grads, target, plan.txt_all, cache)
                 es_conf = (c_img.item(), c_txt.item())
         return rec_loss, es_conf
+
+    def _clip_txt_gated(self, ctx):
+        """`clip_txt_gate` (owner 2026-12-18, after X02 / B37): True = skip the text-side CWSF term in this step.
+        `conf`: off for good (latched per restart) from the first text step whose C_txt (this step's, set by the
+        matching block above) reaches `early_stop_conf_txt`. X02 measured the caption reach the exact text and then
+        drift: the CLIP term (lambda >= e^-alpha * lambda_0 under exp_conf) outweighs the text matching loss late."""
+        gate = self.config.get('clip_txt_gate', 'none')
+        if gate == 'none':
+            return False
+        if gate != 'conf':
+            raise ValueError(f"clip_txt_gate={gate!r} is not one of {CLIP_TXT_GATES}")
+        latch = self.__dict__.setdefault('_clip_txt_off', {})
+        key = ctx[3] if ctx is not None else 0
+        if not latch.get(key):
+            c_txt = getattr(self, 'confidence_txt', None)
+            if c_txt is not None and float(c_txt) >= self.config['early_stop_conf_txt']:
+                latch[key] = True
+                logger.info(f"[clip_txt_gate] restart {key}: text-side CLIP term off at text step "
+                            f"{ctx[0] if ctx is not None else '?'} (C_txt={float(c_txt):.4f})")
+        return bool(latch.get(key))
 
     def _init_text_embeds(self, shape):
         """
@@ -532,7 +553,11 @@ class ClosureMixin:
                 clip_sched = self.config.get('clip_schedule', 'legacy')   # F2 (src/attack/schedules.py)
                 if clip_sched not in CLIP_SCHEDULES:
                     raise ValueError(f"clip_schedule={clip_sched!r} is not one of {CLIP_SCHEDULES} (prep Phase C F2)")
-                if self.config['CLIP_confidence_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT' and clip_sched != 'none':
+                txt_gated = (not img_side) and self._clip_txt_gated(ctx)   # owner 2026-12-18: text term off after C_txt >= theta
+                if txt_gated and tr is not None:
+                    tr.update(lam=0.0, clip_w=0.0)
+                if self.config['CLIP_confidence_loss'] > 0 and self.config['model'] == 'FedCola_IMG_TXT' and clip_sched != 'none' \
+                        and not txt_gated:
                     dm, ds = self.mean_std
                     x_trial_clamp = torch.clamp(x_trial * ds + dm, 0, 1)
                     

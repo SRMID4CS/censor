@@ -1,4 +1,0 @@
-# alpha: phase 3 (X14 / X15, owner 2026-12-16: after the mandatory runs), COCO. First train the COCO victim on this
-# machine (docs/AWS_G6_RUNBOOK.md §8); X15's COCO cells need its checkpoints. Replan X14 / X15 after the X02 decision.
-X15 dataset=coco
-X14 dataset=coco batch=b4

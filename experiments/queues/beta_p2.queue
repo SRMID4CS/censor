@@ -1,0 +1,13 @@
+# beta: ALL remaining work, Flickr30k, top to bottom (owner 2026-12-18: everything on alpha / beta / gamma, 2 jobs at a time).
+# CXGIA = exp_conf with the text-side CLIP lambda 0.001, off once C_txt >= 0.995 (clip_txt_gate: conf). One dataset per
+# machine, so every paired comparison stays on one machine; jobs done in phase 1 are skipped.
+# Before the first start: fetch the Flickr training images and train the stand-in victim (X15 needs its checkpoints;
+# docs/AWS_G6_RUNBOOK.md §7).
+X13 dataset=flickr attack=cxgia
+X10 dataset=flickr
+X09 dataset=flickr
+X16 dataset=flickr
+X11 dataset=flickr pairing=unrelated   # the matched cells are X13 / X10 runs of this machine
+X17 dataset=flickr
+X14 dataset=flickr batch=b4
+X15 dataset=flickr

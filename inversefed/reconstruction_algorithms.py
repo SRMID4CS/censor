@@ -122,6 +122,7 @@ DEFAULT_CONFIG = dict(signed=False,
                       clip_schedule='legacy',  # F2: legacy | none | constant | cosine_t | exp_conf | warmup_conf (schedules.py)
                       clip_warmup_theta=0.9,  # F2 warmup_conf: theta_on on C (provisional; from the X01 traces)
                       clip_warmup_rho=0.1,  # F2 warmup_conf: lambda before switch-on = rho * lambda_0
+                      clip_txt_gate='none',  # owner 2026-12-18: none | conf (text-side CWSF term off once C_txt >= early_stop_conf_txt)
                       img_match_weight=1.0,  # F3: weight of the image-side gradient-matching term (0 = prior-only)
                       trace_every=0,  # F1: per-step trace.jsonl every N steps (0 = off; src/attack/trace.py)
                       trace_eval_every=0,  # F1: + LPIPS / PSNR / CLIP sim vs the true image every N steps (0 = off)

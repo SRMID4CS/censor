@@ -1,8 +1,18 @@
 # attack = cxgia — the full method: GIFD + CLIP + CWSF with the uniform GIFD budget (owner D2, 2026-12-10: DCBA is
-# dropped; prep_experiments F8). Until X02 picks the final schedule this equals `cwsf` (clip_schedule: exp_conf);
-# after X02 the chosen schedule is frozen HERE and every later run uses it.
+# dropped; prep_experiments F8). Every run planned after 2026-12-18 uses this final form.
+#   Schedule (owner 2026-12-18, after X02): exp_conf (inherited from cwsf), the paper CWSF. X02 found no schedule
+#     better on LPIPS (exp_conf and warmup_conf best, gaps within the target spread); the choice is discussed in the
+#     paper's ablation.
+#   Text side (owner 2026-12-18, B37 / X02): text-side lambda 0.001 (was 0.01) and the term switched off for good,
+#     per restart, once C_txt >= early_stop_conf_txt (clip_txt_gate: conf). X02 (n = 30) measured the caption reach
+#     the exact text and then drift away under the text-side CLIP term (exact at some step 23 %, at the end 3 %; GIFD
+#     20 %). The image side (lambda 0.1, exp_conf) is unchanged.
+#   X02 ran BEFORE this change (its cells = cwsf + the schedule level, text lambda 0.01, no gate; the X02 def is frozen).
 #   X02 levels:  attack.flat.clip_schedule=none|constant|cosine_t|exp_conf|warmup_conf   (src/attack/schedules.py)
 defaults:
   - cwsf
   - _self_
 name: cxgia
+clip_lambda_txt: 0.001
+flat:
+  clip_txt_gate: conf

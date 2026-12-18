@@ -305,14 +305,19 @@ def test_tc_f7_auto_clip_needs_calibration(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------- F8 / F9
-def test_tc_f8_cxgia_shares_cwsf_run_key():
+def test_tc_f8_cxgia_is_cwsf_plus_the_text_side_change():
+    """Owner 2026-12-18 (after X02): cxgia = cwsf (exp_conf) + text lambda 0.001 + clip_txt_gate conf, nothing else;
+    cwsf keeps the pre-change form, so the finished X02 / X16P cells (now planned on cwsf) keep their keys."""
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "exp"))
     import common
-    keys = {a: common.run_key(*common.resolve([f"attack={a}", "targets=coco_mm", "model=fedcola_d6"])) for a in
-            ("cxgia", "cwsf")}
-    assert keys["cxgia"] == keys["cwsf"]
+    flat = {a: common.resolve([f"attack={a}", "targets=coco_mm", "model=fedcola_d6"])[0] for a in ("cxgia", "cwsf")}
+    diff = {k for k in set(flat["cxgia"]) | set(flat["cwsf"]) if flat["cxgia"].get(k) != flat["cwsf"].get(k)} - {"exp_name"}
+    assert diff == {"CLIP_lambda_txt", "clip_txt_gate"}
+    assert flat["cxgia"]["CLIP_lambda_txt"] == 0.001 and flat["cxgia"]["clip_txt_gate"] == "conf"
+    assert flat["cwsf"]["CLIP_lambda_txt"] == 0.01 and "clip_txt_gate" not in flat["cwsf"]
+    assert flat["cxgia"]["clip_schedule"] == "exp_conf"
 
 
 @pytest.mark.parametrize("model,n,off,expect", [("FedCola_IMG_TXT", 1, 5, [15]), ("FedCola_IMG_TXT", 1, -1, [10]),

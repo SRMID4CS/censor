@@ -97,13 +97,16 @@ def _num(v):
 
 def _validate_phase_c(flat: dict[str, Any]) -> None:
     """prep_experiments Phase C keys (F1, F2, F3, F7); absent keys take their DEFAULT_CONFIG / run-loop defaults."""
-    from src.attack.constants import CLIP_SCHEDULES, DEFENCES
+    from src.attack.constants import CLIP_SCHEDULES, CLIP_TXT_GATES, DEFENCES
     from src.attack.schedules import NEEDS_CONF
     cs = flat.get("clip_schedule", "legacy")
     if cs not in CLIP_SCHEDULES:
         raise ValueError(f"clip_schedule={cs!r} is not one of {CLIP_SCHEDULES} (F2)")
     if cs in NEEDS_CONF and flat.get("CLIP_confidence_loss", -1) > 0 and not flat.get("CLIP_confidence_schedule"):
         raise ValueError(f"clip_schedule={cs} needs a confidence mode in CLIP_confidence_schedule (F2)")
+    gate = flat.get("clip_txt_gate", "none")   # owner 2026-12-18 (B37 / X02)
+    if gate not in CLIP_TXT_GATES:
+        raise ValueError(f"clip_txt_gate={gate!r} is not one of {CLIP_TXT_GATES}")
     th = flat.get("clip_warmup_theta", 0.9)
     if not _num(th) or not 0 <= th < 1:
         raise ValueError(f"clip_warmup_theta={th!r} must be in [0, 1) (F2)")

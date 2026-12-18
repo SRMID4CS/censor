@@ -28,6 +28,8 @@ PHASE2 = {"set_seed": 0, "deterministic": True, "CLIP_grad_mode": "full", "joint
           "CLIP_lambda_txt": 0.01,                                         # B37: text side 0.01 (image side 0.1)
           "norm_from_victim": True, "metrics_pixel_space": True,           # B02, B03
           "text_metrics": "clean", "text_convergence": "reported"}         # B16, B40
+# Owner 2026-12-18 (B37 / X02): the final CXGIA's text side is 0.001 with clip_txt_gate conf; the baselines stay as published
+CXGIA_TXT = {"cxgia": 0.001}
 
 
 def _flat(attack, targets="cifar100_mm", model="fedcola_d6", extra=()):
@@ -51,7 +53,9 @@ def test_t9_every_paper_combination_composes_and_validates(attack, targets, mode
     sw = tuple(lam if v == "L" else v for v in SWITCHES[attack])
     assert (flat["img_recon_method"], flat["CLIP_fused_loss"], flat["CLIP_confidence_loss"],
             flat["CLIP_confidence_schedule"]) == sw
-    assert {k: flat.get(k) for k in PHASE2} == PHASE2
+    want = dict(PHASE2, CLIP_lambda_txt=CXGIA_TXT[attack]) if attack in CXGIA_TXT else PHASE2
+    assert {k: flat.get(k) for k in PHASE2} == want
+    assert flat.get("clip_txt_gate") == ("conf" if attack in CXGIA_TXT else None)   # owner 2026-12-18 (B37 / X02)
     if flat["img_recon_method"] == "GAN_based":
         assert flat["project"] is True                                      # B36: GIFD/ILO projection on (owner 2026-12-04)
     moved = _flat(attack, targets, model, extra=["attack.clip_lambda_img=0.5", "attack.clip_lambda_txt=same"])[1]
@@ -65,8 +69,9 @@ def test_t9_gan_budgets_uniform(targets):
     """D2 / F8 (owner 2026-12-10): DCBA is dropped; every GAN preset, cxgia included, runs GIFD's [1000]*13."""
     for attack in ("gifd", "gifd_mmgia", "cwf", "cwsf", "cxgia"):
         assert _flat(attack, targets)[1]["steps"] == [1000] * 13            # conventional GIFD, l.1245
-    cx, cw = _flat("cxgia", targets)[1], _flat("cwsf", targets)[1]
-    assert {k: v for k, v in cx.items() if k != "exp_name"} == {k: v for k, v in cw.items() if k != "exp_name"}
+    cx, cw = _flat("cxgia", targets)[1], _flat("cwsf", targets)[1]   # cxgia = cwsf + the 2026-12-18 text-side change
+    skip = {"exp_name", "CLIP_lambda_txt", "clip_txt_gate"}
+    assert {k: v for k, v in cx.items() if k not in skip} == {k: v for k, v in cw.items() if k not in skip}
 
 
 def test_t9_msgi_budget_is_the_paper_prestudy():
@@ -83,7 +88,7 @@ def test_t9_compared_methods_attack_the_same_targets(targets):
 
 SHARED = ("restarts", "cost_fn", "total_variation", "patch_prior", "num_images", "init", "init_text", "weights",
           "txt_lr", "txt_indices", "img_indices", "train_epochs", "defense_method",
-          "set_seed", "deterministic", "CLIP_grad_mode", "CLIP_text_tau", "joint_shared_recon", "CLIP_lambda_txt")   # Phase 2: B32 same victim
+          "set_seed", "deterministic", "CLIP_grad_mode", "CLIP_text_tau", "joint_shared_recon")   # Phase 2: B32 same victim
 
 
 @pytest.mark.parametrize("model", MODELS)
@@ -96,6 +101,10 @@ def test_t9_compared_methods_share_components_and_victim(model):
         argvs.add(tuple(argv))
     assert len(set(rows.values())) == 1, {a: dict(zip(SHARED, r)) for a, r in rows.items()}
     assert len(argvs) == 1                                                  # identical FedCola CLI (victim, seq_len, ...)
+    # the text-side CLIP weight: one value for every method except the final CXGIA (owner 2026-12-18, B37 / X02)
+    lam_txt = {a: _flat(a, "coco_mm", model)[1]["CLIP_lambda_txt"] for a in ATTACKS}
+    assert {a: v for a, v in lam_txt.items() if a not in CXGIA_TXT} == {a: 0.01 for a in ATTACKS if a not in CXGIA_TXT}
+    assert all(lam_txt[a] == v for a, v in CXGIA_TXT.items())
 
 
 def test_t9_image_norm_is_shared_across_methods():

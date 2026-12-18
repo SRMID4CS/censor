@@ -19,7 +19,7 @@ axes:
     ig_mmgia:   [attack=ig_mmgia]
     gifd:       [attack=gifd]
     gifd_mmgia: [attack=gifd_mmgia]
-    cxgia:      [attack=cxgia]
+    cxgia:      [attack=cwsf]
   dataset:
     coco:   [targets=coco_mm]
     flickr: [targets=flickr30k_mm]

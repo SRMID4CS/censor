@@ -89,29 +89,30 @@ side by side, the laptop 7.2 with 2, so AWS hours = job-h / 2 / 1.32. The laptop
 13.2 h for 14 jobs (≈ 55 min each), so laptop hours ≈ job-h / 2.2. pack_curve ran with class screening off (≈ 3 GB a
 job); a real GAN job holds ≈ 6.7 GB, so on an L4 3 jobs ≈ 20 of ≈ 22.5 GB: check `nvidia-smi` on the first jobs.
 
-*Phase 1: work lists ready (`experiments/queues/`), nothing to wait for.*
+*Phase 1: done 2026-12-18* (X02 180/180, the X13 baselines 240/240 on alpha / beta / gamma; X16P 20/20 on the laptop).
+Measured on an L4, 3 jobs side by side, job-h per job (X02 + X13): ig 0.88, ig_mmgia 1.34, gifd 1.64, cxgia 2.02,
+gifd_mmgia 2.06; 769 job-h in all, ≈ 256 per machine.
 
-| Machine | Work list, in order | jobs | job-h | hours |
-|---|---|---|---|---|
-| alpha | COCO: X02, then the X13 baselines | 120 | ≈ 207 | ≈ 78 (X02 done after ≈ 47) |
-| beta | Flickr: the same | 120 | ≈ 207 | ≈ 78 |
-| gamma | CIFAR: the same | 120 | ≈ 207 | ≈ 78 |
-| laptop | X16P (done 2026-12-15) | 20 | 18.8 | 18.8 |
+*Between the phases (done 2026-12-18):* the owner kept `clip_schedule: exp_conf` (X02 below) and changed the CXGIA
+text side (λ_txt 0.001 + `clip_txt_gate: conf`); defence levels from X16P. All defs replanned; the X13 cxgia cells are
+new keys (X02's exp_conf runs no longer share them).
 
-*Between the phases:* when X02 is done on all three (≈ 2 days), the owner freezes `clip_schedule` (and, from X16P, the
-defence levels); then replan and write the phase 2 work lists. The X13 baselines keep the machines busy meanwhile.
+*Phase 2 = all remaining work, on alpha / beta / gamma only (owner 2026-12-18; the laptop runs nothing), 2 jobs at a
+time (`jobs_per_gpu: 2`, memory headroom).* Work lists `<machine>_p2`, mandatory experiments first, X14 / X15 last; all
+1 471 remaining keys queued, each on one machine. job-h = the measured per-attack job-h above (3 jobs side by side);
+guesses: restarts = 1 × 0.35, d12 × 1.8, batch 4 × 3, batch 8 × 6. Hours = job-h / 3 / 0.86 (pack_curve: 2 jobs give
+0.86 × the throughput of 3).
 
-*Phase 2: proposal, after the decision.*
+| Machine | Work list, in order | jobs | job-h | hours (2 at a time) | at 3 at a time |
+|---|---|---|---|---|---|
+| alpha | COCO: X13 cxgia 20, X10 80, X09 60, X16 180, X11 unrelated 20, X17 30, X14 b4 20, X15 80 | 490 | ≈ 865 | ≈ 334 (13.9 d) | ≈ 288 (12.0 d) |
+| beta | Flickr: the same | 490 | ≈ 865 | ≈ 334 (13.9 d) | ≈ 288 (12.0 d) |
+| gamma | CIFAR: X13 cxgia 20, X10 80, X09 60, X16 180; X08 (COCO) 105, X17 30, X14 b8 (both datasets) 16 | 491 | ≈ 845 | ≈ 326 (13.6 d) | ≈ 282 (11.7 d) |
 
-| Machine | Work | job-h | hours |
-|---|---|---|---|
-| alpha / beta / gamma | COCO / Flickr / CIFAR: X13 cxgia, X10, X09, X16 | ≈ 490 each | ≈ 186 each |
-| laptop | X11, X08, X17 | ≈ 270 | ≈ 137 |
-
-Total ≈ 11 days of running time, ≈ 264 h per AWS machine, ≈ $775 at $0.98/h (us-east-1), ± 25 %. Not in it: idle time
-between the phases, and the depth-12 victim of X17 is costed like the d6 one, so it will take longer. Correct the figures
-with `status.py` after the first ~10 jobs. First cut if time gets short: X16 at 2 levels per defence (≈ 110 AWS hours
-less in total).
+≈ 14 days (± 3; the d12 and batch costs are unmeasured), ≈ $980 for the three at $0.98/h (us-east-1); 2 at a time costs
+≈ 2 days more than 3. Plus ≈ 1.5 h on alpha and beta first (training images + stand-in victim for X15). X11's matched
+cells are X13 / X10 runs of the same machine. Correct the figures with `status.py` after the first ~10 jobs. First cut if
+time gets short: X16 at 2 levels per defence (≈ 1 day less).
 
 ## 0.3 Priority / dependency diagram
 
@@ -270,6 +271,14 @@ Steps:
   5. python scripts/exp/aggregate.py --exp X02
 Done when: 180/180 DONE; every schedule compared with exp_conf.
 Decision after: **owner freezes `clip_schedule`** in `configs/attack/cxgia.yaml` and `ig_cxgia.yaml` (re-plan the later defs).
+**Done 2026-12-18 (180/180).** LPIPS-VGG mean over COCO / Flickr / CIFAR: warmup_conf 0.542, exp_conf 0.543, none (GIFD)
+0.543, cosine_t 0.547, constant 0.554, GIFD+MMGIA 0.554. No paired LPIPS-VGG comparison reaches p < 0.05 (closest:
+exp_conf vs none on COCO, −0.015, p 0.064, 8 / 10 wins); gaps ≤ 0.03 against a target spread of 0.04–0.13. Text: every
+CLIP schedule ends worse than GIFD (ROUGE-1 0.59–0.76 vs 0.82; caption exact at the end 0–3 % vs 20 %, though exact at
+some step in up to 23 %: the drift of B41). Tables `results/agg/X02_cells.csv`, `X02_compare.csv`.
+**Owner decision 2026-12-18:** `clip_schedule: exp_conf` stays (LPIPS best with warmup_conf; the choice is discussed in
+the paper ablation); the CXGIA text side changes (text λ 0.001, `clip_txt_gate: conf`, B37), so X02's CLIP cells now
+name `attack=cwsf` (the pre-change form, same keys) and the final `cxgia` differs from X02's exp_conf cell only there.
 
 ## X04 — Generic-pull diagnostic            Priority: P2   Paper: new Fig (trajectories)   Answers: R1-M3
 Why: show CLIP sim rising while LPIPS worsens late, without decay. Analysis only (0 GPU).
@@ -288,7 +297,8 @@ Decision after: none.
 ## X13 — Main comparison            Priority: P3   Paper: Table VIII + Fig 1   Answers: R2-W2, R1-M6, R1-M5
 Why: the paper's main claim, with n = 20, statistics and win rate.
 Needs: X01, X02 (frozen schedule), X05 / X06.
-Cells: 5 methods × 3 datasets × 20 eval ids → 300 jobs (90 shared with X02).
+Cells: 5 methods × 3 datasets × 20 eval ids → 300 jobs (60 shared with X02: gifd, gifd_mmgia; the cxgia cells are new
+keys since the 2026-12-18 text-side change).
 Est. cost: ≤ 1 120 GPU-h laptop at the full budget. **Owner OK needed.** Suggested machine: cyberserver1.
 Steps:
   1. python scripts/exp/plan.py --exp X13

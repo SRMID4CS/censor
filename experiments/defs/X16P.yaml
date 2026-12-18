@@ -15,7 +15,7 @@ msgi: selected
 fixed:
   - model=fedcola_d6
   - targets=coco_mm
-  - attack=cxgia
+  - attack=cwsf
 axes:
   defence:
     none:     []

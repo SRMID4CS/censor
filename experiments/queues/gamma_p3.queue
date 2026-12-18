@@ -1,3 +1,0 @@
-# gamma: phase 3 (X14, owner 2026-12-16: after the mandatory runs): the batch-8 cells of both datasets (no trained
-# victim needed). Paired cells (cxgia vs gifd, ig_mmgia vs ig) share a batch, so they stay on this machine.
-X14 batch=b8

@@ -72,5 +72,8 @@ TEXT_CONVERGENCE_MODES = ("reported", "legacy")
 # prep Phase C, F2: lambda_cross(t) of the CWSF term (`clip_schedule`, src/attack/schedules.py). `legacy` = the
 # CLIP_confidence_schedule path as before F2 (DEFAULT_CONFIG, golden); the others are the X02 ablation levels.
 CLIP_SCHEDULES = ("legacy", "none", "constant", "cosine_t", "exp_conf", "warmup_conf")
+# Owner 2026-12-18 (after X02, B37): `clip_txt_gate` of the CWSF term. none = the text side keeps its CLIP term for the
+# whole run; conf = the text-side term is switched off (latched per restart) once C_txt >= early_stop_conf_txt.
+CLIP_TXT_GATES = ("none", "conf")
 # prep Phase C, F7: defences on the OBSERVED gradient only (src/defences/; the attacker does not know about them).
 DEFENCES = ("none", "dp_gauss", "topk")

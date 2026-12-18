@@ -15,10 +15,10 @@ fixed:
 axes:
   schedule:
     none:        [attack=gifd]
-    constant:    [attack=cxgia, attack.flat.clip_schedule=constant]
-    cosine_t:    [attack=cxgia, attack.flat.clip_schedule=cosine_t]
-    exp_conf:    [attack=cxgia, attack.flat.clip_schedule=exp_conf]
-    warmup_conf: [attack=cxgia, attack.flat.clip_schedule=warmup_conf]
+    constant:    [attack=cwsf, attack.flat.clip_schedule=constant]
+    cosine_t:    [attack=cwsf, attack.flat.clip_schedule=cosine_t]
+    exp_conf:    [attack=cwsf, attack.flat.clip_schedule=exp_conf]
+    warmup_conf: [attack=cwsf, attack.flat.clip_schedule=warmup_conf]
     mmgia:       [attack=gifd_mmgia]
   dataset:
     coco:   [targets=coco_mm]

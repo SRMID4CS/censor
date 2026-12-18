@@ -1,11 +1,14 @@
 # attack = ig_cxgia — IG (GAN-free) + CLIP + CWSF: the "IG + CLIP with the final schedule" cell of the leakage-channel
 # factorial (X09; prep_experiments Phase D). The same CLIP term, lambda and schedule as cxgia, without the GAN.
-# Keep clip_schedule equal to cxgia's (after X02 freezes it there, set it here too). Budget mandatory, see attack/ig.yaml.
+# Keep the CLIP settings equal to cxgia's (owner 2026-12-18: exp_conf, text lambda 0.001, clip_txt_gate conf).
+# Budget mandatory, see attack/ig.yaml.
 defaults:
   - ig
   - _self_
 name: ig_cxgia
+clip_lambda_txt: 0.001
 flat:
+  clip_txt_gate: conf
   CLIP_fused_loss: -1
   CLIP_confidence_loss: ${attack.clip_lambda_img}   # image-side lambda_cross^(0); text side = CLIP_lambda_txt
   CLIP_confidence_schedule: global_min

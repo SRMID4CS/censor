@@ -1,0 +1,10 @@
+# gamma: ALL remaining work, CIFAR + the COCO sweep + batch 8, top to bottom (owner 2026-12-18: everything on alpha / beta /
+# gamma, 2 jobs at a time). CXGIA = exp_conf with the text-side CLIP lambda 0.001, off once C_txt >= 0.995
+# (clip_txt_gate: conf). Jobs done in phase 1 are skipped. No trained victim needed here.
+X13 dataset=cifar attack=cxgia
+X10 dataset=cifar
+X09 dataset=cifar
+X16 dataset=cifar
+X08                                    # COCO sensitivity sweep (restarts 1; its own base cell, compared within X08)
+X17 dataset=cifar
+X14 batch=b8                           # both datasets; paired cells share a batch, so they stay on this machine

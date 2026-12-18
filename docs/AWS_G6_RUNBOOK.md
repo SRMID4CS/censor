@@ -2,12 +2,12 @@
 
 Plan, hours and phase 2: `EXPERIMENTS.md` §0.2. Work lists: `experiments/queues/<name>.queue`.
 
-| Name | Machine | Phase 1 work | Jobs | Hours (estimate) |
-|---|---|---|---|---|
-| **alpha** (set up 2026-12-15) | g6.2xlarge: 1 × L4, 8 vCPU, 32 GiB | COCO: X02, then the X13 baselines | 120 | ≈ 78 |
-| **beta** | the same | Flickr: the same | 120 | ≈ 78 |
-| **gamma** | the same | CIFAR: the same | 120 | ≈ 78 |
-| **laptop** | RTX 5070 Ti, WSL | X16P (20/20 done 2026-12-15, 18.8 h) | 0 | free |
+| Name | Machine | Phase 1 (done 2026-12-18) | Phase 2 = all remaining work (§7) |
+|---|---|---|---|
+| **alpha** | g6.2xlarge: 1 × L4, 8 vCPU, 32 GiB | COCO: X02, the X13 baselines | `alpha_p2`, 490 jobs, ≈ 14 days |
+| **beta** | the same | Flickr: the same | `beta_p2`, 490 jobs, ≈ 14 days |
+| **gamma** | the same | CIFAR: the same | `gamma_p2`, 491 jobs, ≈ 13.6 days |
+| **laptop** | RTX 5070 Ti, WSL | X16P (20/20) | nothing (owner 2026-12-18) |
 
 Each AWS machine costs ≈ $0.98/h (us-east-1) **from launch until it stops**, idle or not. The run command in §3 stops it
 when its work is done.
@@ -18,7 +18,7 @@ when its work is done.
 2. beta and gamma: §1 → §2 → §3.
 3. Laptop: §4.
 4. All: §5 to watch, §6 once a day.
-5. When X02 is done on all three (≈ 2 days): §7.
+5. Phase 1 done 2026-12-18 → now §7 on alpha, beta, gamma.
 
 ## 1. Launch and connect (beta, gamma)
 
@@ -91,7 +91,7 @@ cd ~/censor
 python -u scripts/exp/run_local.py --queue $M --machine $M 2>&1 | tee -a ~/queue.log ; sudo shutdown -h +15
 ```
 
-- 3 jobs at a time; a free place takes the next job at once. A job of the main type takes ≈ 3 h.
+- 2 jobs at a time (`jobs_per_gpu: 2`, owner 2026-12-18; phase 1 ran 3); a free place takes the next job at once.
 - When the list ends, **for any reason**, the machine stops 15 minutes later. To keep it on: `sudo shutdown -c`.
 - After a crash or a stop: the same command again. Finished jobs are skipped, interrupted ones start again.
 
@@ -150,32 +150,40 @@ only prints this route (the machines have `ssh_host: none`).
 
 If a machine stopped itself before its last fetch: start it in the console, update `HostName`, fetch, stop it again.
 
-## 7. Phase 2
+## 7. Phase 2: all remaining work (alpha, beta, gamma)
 
-1. X02 done on alpha, beta and gamma → §6 → decide `clip_schedule` from `results/agg/X02_compare.csv`, and the defence
-   levels from X16P.
-2. On the personal laptop: replan the later experiments, write the phase 2 work lists, commit, push.
-3. On each AWS machine, **when its phase 1 list has ended**: `git pull`, then the run command of §3 again.
+Decided and planned 2026-12-18: CXGIA = exp_conf with the text-side change (EXPERIMENTS.md X02); everything left runs on
+the three AWS machines, 2 jobs at a time (`jobs_per_gpu: 2`), the laptop runs nothing. One work list per machine,
+mandatory experiments first, X14 / X15 last:
 
-## 8. Phase 3: X14 (batch size) and X15 (trained victims), after the mandatory runs
+| Machine | `<machine>_p2` | jobs | days (estimate) |
+|---|---|---|---|
+| alpha | COCO: X13 cxgia, X10, X09, X16, X11 unrelated, X17, X14 B = 4, X15 | 490 | ≈ 14 |
+| beta | Flickr: the same | 490 | ≈ 14 |
+| gamma | CIFAR: X13 cxgia, X10, X09, X16; X08 (COCO), X17, X14 B = 8 (both datasets) | 491 | ≈ 13.6 |
 
-Before: on the personal laptop, `python scripts/exp/plan.py --exp X14` and `--exp X15` (after the X02 decision: the cxgia
-keys change), commit, push. Work lists: `alpha_p3` (COCO: X15, X14 B = 4), `beta_p3` (Flickr: the same), `gamma_p3`
-(X14 B = 8, both datasets). On each machine, **when its phase 2 list has ended**, in `tmux`:
+Start each machine in the console (update `HostName` on the school laptop if its address changed), log in, then in `tmux`:
 
 ```bash
 cd ~/censor && git pull
-# alpha (D=coco) and beta (D=flickr) only: the training images (≈ 1.5 GB), then the stand-in victim (≈ 1 h)
-D=coco
+echo $M                                        # alpha / beta / gamma
+# alpha and beta only, once: X15's training images (≈ 1.5 GB) and stand-in victim (≈ 1 h; partial.pt + converged.pt)
+D=coco                                         # alpha: coco   beta: flickr
 python scripts/fetch_train_data.py --dataset $D
-python -u scripts/train/train_victim.py --dataset $D 2>&1 | tee -a ~/train_$D.log      # partial.pt + converged.pt
+python -u scripts/train/train_victim.py --dataset $D 2>&1 | tee -a ~/train_$D.log
 # every machine
-python -u scripts/exp/run_local.py --queue ${M}_p3 --machine $M 2>&1 | tee -a ~/queue.log ; sudo shutdown -h +15
+python -u scripts/exp/run_local.py --queue ${M}_p2 --machine $M 2>&1 | tee -a ~/queue.log ; sudo shutdown -h +15
 ```
 
-The checkpoints land in `$CENSOR_ASSETS/victims/<model>/<dataset>/` and must stay on that machine: X15's cells read them
-there, and each result records their sha256. Watch and fetch as in §5 / §6 (`fetch_results.ps1`, then
-`import_results.py ... --aggregate X14 X15`). The first batch-8 jobs give the real cost: check `status.py --detail`.
+- The victim checkpoints land in `$CENSOR_ASSETS/victims/<model>/<dataset>/` and must stay on that machine (X15 reads them
+  there; each result records their sha256). If the training failed, X15's jobs fail at the end of the list: train, then
+  the run command with `--retry-failed`.
+- First jobs: `python scripts/exp/status.py --queue ${M}_p2 --machine $M --detail` and `nvidia-smi` (2 jobs ≈ 13 GB of
+  24). A CXGIA job's log shows `[clip_txt_gate] restart r: text-side CLIP term off at text step t` once per restart. The
+  first d12 (X17) and batch-8 (X14) jobs give their real cost.
+- The list ending stops the machine 15 min later, as in §3. After a crash or a stop: the same `run_local` line again.
+- Fetch daily as in §6 (`fetch_results.ps1`, then `import_results.py <folder> --aggregate X13 X10 X09 X16 X08 X17 X14 X15`;
+  X11 only after B55 is fixed).
 
 When everything is home (§6 shows all done): **terminate** the instances in the console. That deletes their disks,
 including the full run folders.
